@@ -25,6 +25,30 @@ export type CollectionReportRow = {
   overdue_inr: number
   total_assigned_inr: number
   student_count: number
+  is_bus_stop?: boolean
+  bus_name?: string | null
+  stop_name?: string | null
+}
+
+export type BusReportRow = {
+  bus_key: string
+  bus_name: string
+  route_label: string | null
+  collected_inr: number
+  pending_inr: number
+  overdue_inr: number
+  total_assigned_inr: number
+  student_count: number
+  stop_count: number
+  stop_tiers?: {
+    course_id: string
+    stop_name: string
+    collected_inr: number
+    pending_inr: number
+    overdue_inr: number
+    total_assigned_inr: number
+    student_count: number
+  }[]
 }
 
 export type PeriodReportRow = {
@@ -52,6 +76,7 @@ export type CollectionReportPayload = {
   generated_at: string
   summary: CollectionReportSummary
   by_collection: CollectionReportRow[]
+  by_bus: BusReportRow[]
   by_period: PeriodReportRow[]
   payment_methods: PaymentMethodRow[]
 }

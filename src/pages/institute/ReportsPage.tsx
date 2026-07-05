@@ -75,7 +75,36 @@ export function ReportsPage() {
   }, [report?.filter_options?.academic_years])
 
   const periodChartData = report?.by_period ?? []
-  const collectionChartData = report?.by_collection ?? []
+  const busChartData = report?.by_bus ?? []
+  const stopDetailRows = useMemo(
+    () => (report?.by_collection ?? []).filter((r) => r.is_bus_stop),
+    [report?.by_collection],
+  )
+  const breakdownChartData = useMemo(() => {
+    const buses = busChartData.map((b) => ({
+      key: b.bus_key,
+      label: b.bus_name,
+      collected_inr: b.collected_inr,
+      pending_inr: b.pending_inr,
+      overdue_inr: b.overdue_inr,
+      total_assigned_inr: b.total_assigned_inr,
+      student_count: b.student_count,
+      kind: 'bus' as const,
+    }))
+    const other = (report?.by_collection ?? [])
+      .filter((r) => !r.is_bus_stop)
+      .map((r) => ({
+        key: r.course_id,
+        label: r.course_name,
+        collected_inr: r.collected_inr,
+        pending_inr: r.pending_inr,
+        overdue_inr: r.overdue_inr,
+        total_assigned_inr: r.total_assigned_inr,
+        student_count: r.student_count,
+        kind: 'collection' as const,
+      }))
+    return [...buses, ...other]
+  }, [busChartData, report?.by_collection])
   const methodData = report?.payment_methods ?? []
   const summary = report?.summary
 
@@ -343,19 +372,98 @@ export function ReportsPage() {
 
       <Card className="rounded-2xl border-border/60 shadow-sm">
         <CardHeader>
-          <CardTitle>Collection-wise breakdown</CardTitle>
+          <CardTitle>Bus-wise breakdown</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Revenue and outstanding fees grouped by bus (Bus 1, Bus 2, …), not individual stops.
+          </p>
         </CardHeader>
         <CardContent className="h-72">
-          {collectionChartData.length === 0 ? (
+          {busChartData.length === 0 ? (
+            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              No bus fee collections match the current filters.
+            </p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={busChartData} margin={{ bottom: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis
+                  dataKey="bus_name"
+                  tick={{ fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={0}
+                />
+                <YAxis
+                  tick={{ fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => (Number(v) >= 100000 ? `₹${Number(v) / 100000}L` : `₹${Number(v) / 1000}k`)}
+                />
+                <Tooltip formatter={(v) => formatInr(Number(v ?? 0))} />
+                <Legend />
+                <Bar dataKey="collected_inr" name="Collected" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="pending_inr" name="Pending" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="overdue_inr" name="Overdue" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      {busChartData.length > 0 && (
+        <Card className="rounded-2xl border-border/60 shadow-sm">
+          <CardHeader>
+            <CardTitle>Bus revenue table</CardTitle>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3">Bus</th>
+                  <th className="px-4 py-3">Route</th>
+                  <th className="px-4 py-3 text-right">Collected</th>
+                  <th className="px-4 py-3 text-right">Pending</th>
+                  <th className="px-4 py-3 text-right">Overdue</th>
+                  <th className="px-4 py-3 text-right">Assigned</th>
+                  <th className="px-4 py-3 text-right">Students</th>
+                  <th className="px-4 py-3 text-right">Stops</th>
+                </tr>
+              </thead>
+              <tbody>
+                {busChartData.map((row) => (
+                  <tr key={row.bus_key} className="border-b border-border/40">
+                    <td className="px-4 py-3 font-medium">{row.bus_name}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{row.route_label || '—'}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.collected_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.pending_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-rose-600">{formatInr(row.overdue_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.total_assigned_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{row.student_count}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{row.stop_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="rounded-2xl border-border/60 shadow-sm">
+        <CardHeader>
+          <CardTitle>All collections breakdown</CardTitle>
+          <p className="text-sm text-muted-foreground">Buses aggregated above; other fee collections shown individually.</p>
+        </CardHeader>
+        <CardContent className="h-72">
+          {breakdownChartData.length === 0 ? (
             <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
               No fee collections match the current filters.
             </p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={collectionChartData} margin={{ bottom: 8 }}>
+              <BarChart data={breakdownChartData} margin={{ bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis
-                  dataKey="course_name"
+                  dataKey="label"
                   tick={{ fontSize: 10 }}
                   axisLine={false}
                   tickLine={false}
@@ -381,10 +489,49 @@ export function ReportsPage() {
         </CardContent>
       </Card>
 
-      {collectionChartData.length > 0 && (
+      {stopDetailRows.length > 0 && (
         <Card className="rounded-2xl border-border/60 shadow-sm">
           <CardHeader>
-            <CardTitle>Collection detail table</CardTitle>
+            <CardTitle>Bus stop detail</CardTitle>
+            <p className="text-sm text-muted-foreground">Per-stop fee tiers under each bus route.</p>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border/60 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-3">Bus</th>
+                  <th className="px-4 py-3">Stop</th>
+                  <th className="px-4 py-3">Academic year</th>
+                  <th className="px-4 py-3 text-right">Collected</th>
+                  <th className="px-4 py-3 text-right">Pending</th>
+                  <th className="px-4 py-3 text-right">Overdue</th>
+                  <th className="px-4 py-3 text-right">Assigned</th>
+                  <th className="px-4 py-3 text-right">Students</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stopDetailRows.map((row) => (
+                  <tr key={row.course_id} className="border-b border-border/40">
+                    <td className="px-4 py-3 font-medium">{row.bus_name || '—'}</td>
+                    <td className="px-4 py-3">{row.stop_name || row.course_name}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{row.academic_year || '—'}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.collected_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.pending_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-rose-600">{formatInr(row.overdue_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.total_assigned_inr)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{row.student_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
+      {breakdownChartData.filter((r) => r.kind === 'collection').length > 0 && (
+        <Card className="rounded-2xl border-border/60 shadow-sm">
+          <CardHeader>
+            <CardTitle>Other collections detail</CardTitle>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
@@ -400,17 +547,22 @@ export function ReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {collectionChartData.map((row) => (
-                  <tr key={row.course_id} className="border-b border-border/40">
-                    <td className="px-4 py-3 font-medium">{row.course_name}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{row.academic_year || '—'}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.collected_inr)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.pending_inr)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-rose-600">{formatInr(row.overdue_inr)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.total_assigned_inr)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{row.student_count}</td>
-                  </tr>
-                ))}
+                {breakdownChartData
+                  .filter((r) => r.kind === 'collection')
+                  .map((row) => {
+                    const detail = (report?.by_collection ?? []).find((c) => c.course_id === row.key)
+                    return (
+                    <tr key={row.key} className="border-b border-border/40">
+                      <td className="px-4 py-3 font-medium">{row.label}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{detail?.academic_year || '—'}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.collected_inr)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.pending_inr)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-rose-600">{formatInr(row.overdue_inr)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatInr(row.total_assigned_inr)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{row.student_count}</td>
+                    </tr>
+                    )
+                  })}
               </tbody>
             </table>
           </CardContent>

@@ -17,6 +17,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   Banknote,
+  Bus,
   ChevronRight,
   Download,
   Link2,
@@ -106,6 +107,8 @@ export function InstituteDashboardPage() {
   const collectionsTrendUp = payload?.trends?.collections_direction !== 'down'
   const newStudents = payload?.trends?.new_students_this_month ?? totals?.new_students_this_month ?? 0
   const actionItems = payload?.action_items ?? []
+  const busFees = payload?.bus_fees
+  const busChartData = busFees?.by_bus ?? []
 
   if (isError) {
     return (
@@ -296,6 +299,67 @@ export function InstituteDashboardPage() {
             trendUp={(totals?.overdue_students ?? 0) === 0}
           />
         </div>
+      )}
+
+      {busChartData.length > 0 && (
+        <Card className="rounded-2xl border-border/60 shadow-sm">
+          <CardHeader className="flex flex-row items-start justify-between gap-4">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Bus className="h-5 w-5 text-violet-600" />
+                Bus fee revenue
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Totals by bus for the last 12 months — {busFees?.bus_count ?? busChartData.length} bus
+                {(busFees?.bus_count ?? busChartData.length) === 1 ? '' : 'es'}
+              </p>
+            </div>
+            <Link to="/app/institute/reports">
+              <Button variant="ghost" size="sm" className="rounded-xl text-violet-700">
+                Full report
+                <ChevronRight className="ml-1 h-4 w-4" />
+              </Button>
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-xl border border-border/50 bg-muted/20 p-4">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Collected</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{formatInr(busFees?.total_collected_inr ?? 0)}</p>
+              </div>
+              <div className="rounded-xl border border-border/50 bg-muted/20 p-4">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Assigned</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{formatInr(busFees?.total_assigned_inr ?? 0)}</p>
+              </div>
+              <div className="rounded-xl border border-amber-200/60 bg-amber-50/40 p-4 dark:border-amber-900/40 dark:bg-amber-950/20">
+                <p className="text-xs font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">Pending</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{formatInr(busFees?.total_pending_inr ?? 0)}</p>
+              </div>
+              <div className="rounded-xl border border-rose-200/60 bg-rose-50/40 p-4 dark:border-rose-900/40 dark:bg-rose-950/20">
+                <p className="text-xs font-medium uppercase tracking-wider text-rose-700 dark:text-rose-400">Overdue</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{formatInr(busFees?.total_overdue_inr ?? 0)}</p>
+              </div>
+            </div>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={busChartData} margin={{ bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="bus_name" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    tick={{ fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={formatChartInr}
+                  />
+                  <Tooltip formatter={(v) => formatInr(Number(v ?? 0))} />
+                  <Bar dataKey="collected_inr" name="Collected" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="pending_inr" name="Pending" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="overdue_inr" name="Overdue" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Action items + students */}

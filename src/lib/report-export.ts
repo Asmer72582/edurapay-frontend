@@ -49,6 +49,17 @@ export function exportCollectionReportPdf(
     r.student_count,
   ])
 
+  const busRows = (report.by_bus ?? []).map((r) => [
+    r.bus_name,
+    r.route_label || '—',
+    formatInr(r.collected_inr),
+    formatInr(r.pending_inr),
+    formatInr(r.overdue_inr),
+    formatInr(r.total_assigned_inr),
+    r.student_count,
+    r.stop_count,
+  ])
+
   const periodRows = report.by_period.map((r) => [
     r.period_label,
     formatInr(r.collected_inr),
@@ -90,7 +101,12 @@ export function exportCollectionReportPdf(
     <div class="card"><strong>Overdue ratio</strong><span>${s.overdue_ratio_pct}%</span></div>
     <div class="card"><strong>Students with fees</strong><span>${s.students_with_fees}</span></div>
   </div>
-  <h2>Collection-wise</h2>
+  <h2>Bus-wise</h2>
+  ${tableRows(
+    ['Bus', 'Route', 'Collected', 'Pending', 'Overdue', 'Total assigned', 'Students', 'Stops'],
+    busRows.length ? busRows : [['—', '—', '—', '—', '—', '—', '0', '0']],
+  )}
+  <h2>Collection-wise (includes bus stops)</h2>
   ${tableRows(
     ['Collection', 'Academic year', 'Collected', 'Pending', 'Overdue', 'Total assigned', 'Students'],
     collectionRows.length ? collectionRows : [['—', '—', '—', '—', '—', '—', '0']],

@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useState, type RefObject, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useState, type RefObject, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useCloseOnOtherOverlay } from '@/lib/overlay-coordinator'
 
 export function useAnchoredMenuPosition(
   open: boolean,
@@ -53,6 +54,7 @@ export function AnchoredMenuPortal({
   menuHeight,
   children,
   onClose,
+  overlayKey,
 }: {
   open: boolean
   triggerRef: RefObject<HTMLElement | null>
@@ -61,8 +63,14 @@ export function AnchoredMenuPortal({
   menuHeight: number
   children: ReactNode
   onClose?: () => void
+  overlayKey?: string
 }) {
+  const generatedId = useId()
+  const overlayId = overlayKey ?? generatedId
   const pos = useAnchoredMenuPosition(open, triggerRef, menuWidth, menuHeight)
+
+  const handleClose = () => onClose?.()
+  useCloseOnOtherOverlay(overlayId, open, handleClose)
 
   useEffect(() => {
     if (!open) return
@@ -70,6 +78,9 @@ export function AnchoredMenuPortal({
       const target = e.target as Node
       if (triggerRef.current?.contains(target)) return
       if (menuRef?.current?.contains(target)) return
+      const el = target as Element
+      if (el.closest?.('[data-collection-submenu]')) return
+      if (el.closest?.('[data-quick-actions-menu]')) return
       onClose?.()
     }
     const onKey = (e: KeyboardEvent) => {
@@ -88,6 +99,7 @@ export function AnchoredMenuPortal({
   return createPortal(
     <div
       ref={menuRef}
+      data-anchored-menu
       className="fixed z-[120] overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xl"
       style={{ top: pos.top, left: pos.left, width: menuWidth }}
       onClick={(e) => e.stopPropagation()}

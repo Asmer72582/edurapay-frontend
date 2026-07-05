@@ -18,6 +18,11 @@ import { SelectField } from '@/components/ui/select-field'
 import { useCourseOptions, useOutstandingPaymentLinkCount, usePaymentLinkPreview, useSendPaymentLinks, useStudents } from '@/hooks/useApi'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import { formatInr } from '@/lib/institute-mock'
+import {
+  buildPaymentLinkScopeOptions,
+  parsePaymentLinkScope,
+  studentMatchesPaymentLinkScope,
+} from '@/lib/bus-route'
 import type { InstallmentStrategy } from '@/types/payment-link'
 import { cn } from '@/lib/utils'
 
@@ -84,16 +89,8 @@ function toId(s: Record<string, unknown>) {
   return String(s.id ?? s._id ?? '')
 }
 
-function toCourseId(c: Record<string, unknown>) {
-  return String(c.id ?? c._id ?? '')
-}
-
 function studentName(s: Record<string, unknown>) {
   return `${String(s.first_name ?? '')} ${String(s.last_name ?? '')}`.trim() || 'Student'
-}
-
-function collectionLabel(c: Record<string, unknown>) {
-  return String(c.grade ?? c.name ?? 'Collection')
 }
 
 function studentBalance(s: Record<string, unknown>) {
@@ -151,7 +148,7 @@ export function SendPaymentLinkModal({
 }) {
   const [mode, setMode] = useState<Mode>('single')
   const [search, setSearch] = useState('')
-  const [courseId, setCourseId] = useState('')
+  const [scope, setScope] = useState('')
   const [studentId, setStudentId] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [installmentStrategy, setInstallmentStrategy] = useState<InstallmentStrategy>('auto')
@@ -168,8 +165,9 @@ export function SendPaymentLinkModal({
   const { data: coursesData, isLoading: coursesLoading } = useCourseOptions({ enabled: open })
   const { data: studentsData, isLoading: studentsLoading } = useStudents(debouncedSearch, 1, 100, { enabled: open })
   const send = useSendPaymentLinks()
+  const feeScope = useMemo(() => parsePaymentLinkScope(scope), [scope])
   const { data: outstandingCountData, isLoading: outstandingCountLoading } = useOutstandingPaymentLinkCount(
-    courseId,
+    feeScope,
     open && mode === 'bulk',
   )
   const outstandingCount = outstandingCountData?.data?.count
@@ -193,13 +191,14 @@ export function SendPaymentLinkModal({
 
   const previewFilters = useMemo(
     () => ({
-      course_id: courseId || undefined,
+      course_id: feeScope.course_id,
+      route_group: feeScope.route_group,
       installment_strategy: installmentStrategy,
       installment_ids:
         installmentStrategy === 'selected' && pickedInstallments.length > 0 ? pickedInstallments : undefined,
       due_month: installmentStrategy === 'specific_month' ? dueMonth : undefined,
     }),
-    [courseId, installmentStrategy, pickedInstallments, dueMonth],
+    [feeScope, installmentStrategy, pickedInstallments, dueMonth],
   )
 
   const previewEnabled =
@@ -219,7 +218,8 @@ export function SendPaymentLinkModal({
   const { data: feeListData, isFetching: feeListLoading } = usePaymentLinkPreview(
     studentId,
     {
-      course_id: courseId || undefined,
+      course_id: feeScope.course_id,
+      route_group: feeScope.route_group,
       installment_strategy: 'all_outstanding',
     },
     feeListEnabled,
@@ -231,17 +231,17 @@ export function SendPaymentLinkModal({
     return rows.filter((c) => (c.status ?? 'active') !== 'archived')
   }, [coursesData])
 
-  const selectedCollectionLabel = useMemo(() => {
-    if (!courseId) return 'All collections'
-    const match = collections.find((c) => toCourseId(c) === courseId)
-    return match ? collectionLabel(match) : 'Selected collection'
-  }, [courseId, collections])
+  const selectedScopeLabel = useMemo(() => {
+    if (!scope) return 'All collections'
+    const options = buildPaymentLinkScopeOptions(collections)
+    return options.find((o) => o.value === scope)?.label ?? 'Selected scope'
+  }, [scope, collections])
 
   useEffect(() => {
     if (!open) return
     setMode(presetStudentId ? 'single' : 'single')
     setSearch('')
-    setCourseId(presetCourseId ?? '')
+    setScope(presetCourseId ?? '')
     setStudentId(presetStudentId ?? '')
     setSelected(presetStudentId ? [presetStudentId] : [])
     setInstallmentStrategy('auto')
@@ -264,19 +264,17 @@ export function SendPaymentLinkModal({
 
   const enrolled = useMemo(() => {
     const rows = (studentsData?.data?.data ?? []) as Record<string, unknown>[]
-    return rows.filter((s) => {
-      const ids = [...((s.course_ids as string[]) ?? [])]
-      if (ids.length === 0) return false
-      if (!courseId) return true
-      return ids.includes(courseId)
-    })
-  }, [studentsData, courseId])
+    return rows.filter((s) =>
+      studentMatchesPaymentLinkScope(
+        { course_ids: (s.course_ids as string[]) ?? [] },
+        scope,
+        collections,
+      ),
+    )
+  }, [studentsData, scope, collections])
 
-  const collectionOptions = useMemo(
-    () => [
-      { value: '', label: 'All collections' },
-      ...collections.map((c) => ({ value: toCourseId(c), label: collectionLabel(c) })),
-    ],
+  const scopeOptions = useMemo(
+    () => buildPaymentLinkScopeOptions(collections).map((o) => ({ value: o.value, label: o.label })),
     [collections],
   )
 
@@ -327,7 +325,8 @@ export function SendPaymentLinkModal({
         notify_email: notifyEmail,
         notify_whatsapp: notifyWhatsapp,
       }
-      if (courseId) body.course_id = courseId
+      if (feeScope.course_id) body.course_id = feeScope.course_id
+      if (feeScope.route_group) body.route_group = feeScope.route_group
       if (installmentStrategy === 'selected' && pickedInstallments.length > 0) {
         body.installment_ids = pickedInstallments
       }
@@ -401,23 +400,23 @@ export function SendPaymentLinkModal({
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Fee collection
+                Fee scope
               </Label>
               <SelectField
-                value={courseId}
+                value={scope}
                 onChange={(next) => {
-                  setCourseId(next)
+                  setScope(next)
                   setStudentId('')
                   setSelected([])
                   setPickedInstallments([])
                 }}
-                options={collectionOptions}
+                options={scopeOptions}
                 disabled={coursesLoading}
                 truncate={false}
-                aria-label="Fee collection"
+                aria-label="Fee scope"
               />
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Limit links to students enrolled in a specific collection, or keep all collections.
+                Limit links by bus route (Bus 1, Bus 2, …), a specific collection, or keep all collections.
               </p>
             </div>
 
@@ -582,7 +581,7 @@ export function SendPaymentLinkModal({
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                 {mode === 'bulk'
-                  ? `Each student with a balance in ${selectedCollectionLabel} gets their own link.`
+                  ? `Each student with a balance in ${selectedScopeLabel} gets their own link.`
                   : 'Search by name or roll number. Amounts shown are outstanding balances.'}
               </p>
             </div>
@@ -601,7 +600,7 @@ export function SendPaymentLinkModal({
                     </p>
                   ) : null}
                   <p className="text-sm text-muted-foreground">
-                    Collection: <span className="font-medium text-foreground">{selectedCollectionLabel}</span>
+                    Scope: <span className="font-medium text-foreground">{selectedScopeLabel}</span>
                   </p>
                   <p className="text-sm text-muted-foreground">
                     Fees:{' '}

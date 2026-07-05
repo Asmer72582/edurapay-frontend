@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { LIST_PAGE_SIZE, parsePaginated } from '@/lib/list-pagination'
 import { useQueryClient } from '@tanstack/react-query'
-import { BookOpen, CalendarRange, Loader2, Pencil, Plus, Users } from 'lucide-react'
+import { BookOpen, Bus, CalendarRange, Loader2, Pencil, Plus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { MetricCard } from '@/components/dashboard/MetricCard'
 import { PageHeader } from '@/components/dashboard/PageHeader'
@@ -15,6 +16,15 @@ import { CollectionActionsMenu, collectionActionIcons, type CollectionActionItem
 import { formatInr } from '@/lib/institute-mock'
 import { cn } from '@/lib/utils'
 import { CourseFeeBuilder, type CourseFeeBuilderRef } from '@/components/courses/CourseFeeBuilder'
+import { BusStopTiersEditor } from '@/components/courses/BusStopTiersEditor'
+import {
+  academicYearFromRange,
+  buildInstallments,
+  defaultAcademicYearRange,
+  monthsBetween,
+  type FeePlanPayload,
+  type AcademicMonth,
+} from '@/components/courses/course-fee-shared'
 import { AcademicYearRolloverWizard } from '@/components/courses/AcademicYearRolloverWizard'
 import {
   useAssignCollectionToAll,
@@ -31,15 +41,28 @@ import {
 import {
   ACTIVE_COLLECTIONS,
   ADD_COLLECTION,
+  BUS_COLLECTION_LABEL,
+  BUS_COLLECTION_PLACEHOLDER,
   COLLECTION_NAME_LABEL,
   COLLECTION_NAME_HINT,
   COLLECTION_NAME_PLACEHOLDER,
   EDIT_COLLECTION,
+  FEE_COLLECTION_KIND_BUS,
+  FEE_COLLECTION_KIND_GENERAL,
   FEE_COLLECTIONS_DESCRIPTION,
   FEE_COLLECTIONS_TITLE,
   SAVE_COLLECTION_AND_FEES,
   SEARCH_COLLECTIONS,
+  type FeeCollectionKind,
 } from '@/lib/fee-collections'
+import {
+  busCollectionDisplay,
+  busCollectionMeta,
+  busCollectionName,
+  defaultBusStopTiers,
+  isBusStopCollection,
+  type BusStopTier,
+} from '@/lib/bus-route'
 
 type Course = {
   id?: string
@@ -48,6 +71,7 @@ type Course = {
   grade?: string
   description?: string
   status?: string
+  meta?: Record<string, unknown>
   students_count?: number
   fee_total?: number
   fee_plan_name?: string
@@ -55,14 +79,22 @@ type Course = {
   has_fee_plan?: boolean
 }
 
-function toId(c: any) {
+function toId(c: { id?: string; _id?: string }) {
   return String(c?.id ?? c?._id ?? '')
+}
+
+function isBusCollection(c: Course): boolean {
+  return isBusStopCollection(c)
 }
 
 export function CoursesPage() {
   const qc = useQueryClient()
+  const [searchParams] = useSearchParams()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived' | 'inactive'>('all')
+  const [kindFilter, setKindFilter] = useState<'all' | 'bus' | 'general'>(
+    searchParams.get('kind') === 'bus' ? 'bus' : 'all',
+  )
   const [selected, setSelected] = useState<Course | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
   const [panelTab, setPanelTab] = useState<'details' | 'fees'>('fees')
@@ -71,7 +103,12 @@ export function CoursesPage() {
   const [showForm, setShowForm] = useState(false)
   const [showRollover, setShowRollover] = useState(false)
   const [editing, setEditing] = useState<Course | null>(null)
-  const [form, setForm] = useState({ course_grade: '', description: '', status: 'active' as 'active' | 'inactive' | 'archived' })
+  const [form, setForm] = useState({
+    course_grade: '',
+    description: '',
+    status: 'active' as 'active' | 'inactive' | 'archived',
+    collectionKind: FEE_COLLECTION_KIND_GENERAL as FeeCollectionKind,
+  })
 
   const [page, setPage] = useState(1)
   const [bulkAction, setBulkAction] = useState<{ courseId: string; label: string } | null>(null)
@@ -90,7 +127,10 @@ export function CoursesPage() {
   const unassignFromClass = useUnassignCollectionFromClass()
   const duplicateCollection = useDuplicateCollection()
   const deleteCollection = useDeleteCollection()
-  const feeBuilderRef = useRef<CourseFeeBuilderRef>(null)
+  const [busStopTiers, setBusStopTiers] = useState<BusStopTier[]>(defaultBusStopTiers())
+  const [busYearRange, setBusYearRange] = useState<{ start: AcademicMonth; end: AcademicMonth }>(() =>
+    defaultAcademicYearRange(),
+  )
 
   const refreshCollections = () => {
     qc.invalidateQueries({ queryKey: ['courses-dashboard'] })
@@ -119,7 +159,12 @@ export function CoursesPage() {
     () => parsePaginated<Course>({ data: dashboardData?.data?.courses }),
     [dashboardData],
   )
-  const filtered = coursePagination.items
+  const filtered = useMemo(() => {
+    const items = coursePagination.items
+    if (kindFilter === 'bus') return items.filter(isBusCollection)
+    if (kindFilter === 'general') return items.filter((c) => !isBusCollection(c))
+    return items
+  }, [coursePagination.items, kindFilter])
 
   const tablePagination = useMemo(
     () => ({
@@ -135,7 +180,18 @@ export function CoursesPage() {
 
   useEffect(() => {
     setPage(1)
-  }, [search, statusFilter])
+  }, [search, statusFilter, kindFilter])
+
+  const feeBuilderRef = useRef<CourseFeeBuilderRef>(null)
+
+  const busRouteCount = useMemo(() => {
+    const groups = new Set(
+      coursePagination.items
+        .filter(isBusCollection)
+        .map((c) => String(c.meta?.route_group ?? c.grade ?? c.name)),
+    )
+    return groups.size
+  }, [coursePagination.items])
 
   const activeCourses = filtered.filter((c) => (c.status ?? 'active') === 'active').length
   const archivedCourses = filtered.filter((c) => (c.status ?? 'active') === 'archived').length
@@ -161,9 +217,16 @@ export function CoursesPage() {
     return counts
   }, [classCollections, filtered])
 
-  const openAdd = () => {
+  const openAdd = (kind: FeeCollectionKind = FEE_COLLECTION_KIND_GENERAL) => {
     setEditing(null)
-    setForm({ course_grade: '', description: '', status: 'active' })
+    setForm({
+      course_grade: '',
+      description: '',
+      status: 'active',
+      collectionKind: kind,
+    })
+    setBusStopTiers(defaultBusStopTiers())
+    setBusYearRange(defaultAcademicYearRange())
     setShowForm(true)
   }
 
@@ -175,6 +238,22 @@ export function CoursesPage() {
       status: (c.status as any) ?? 'active',
     })
     setShowForm(true)
+  }
+
+  const buildBusFeePlan = (courseId: string, collectionName: string, annualFee: number): FeePlanPayload => {
+    const range = busYearRange
+    const installmentCount = Math.max(1, monthsBetween(range.start, range.end).length)
+    return {
+      course_id: courseId,
+      name: `${collectionName} Fee Plan`,
+      grade: collectionName,
+      academic_year: academicYearFromRange(range.start, range.end),
+      currency: 'INR',
+      total_amount: annualFee,
+      categories: [{ name: 'Transport', amount: annualFee }],
+      installments: buildInstallments(annualFee, installmentCount, range),
+      status: 'active',
+    }
   }
 
   const submit = async () => {
@@ -195,6 +274,45 @@ export function CoursesPage() {
         }
         qc.invalidateQueries({ queryKey: ['courses'] })
         toast.success('Collection updated.')
+      } else if (form.collectionKind === FEE_COLLECTION_KIND_BUS) {
+        const routeLabel = form.course_grade.trim()
+        const validTiers = busStopTiers.filter((t) => t.stop_name.trim() && t.annual_fee_inr > 0)
+        if (!routeLabel) {
+          toast.error('Enter the bus route name.')
+          return
+        }
+        if (validTiers.length === 0) {
+          toast.error('Add at least one stop with a fee greater than zero.')
+          return
+        }
+        if (monthsBetween(busYearRange.start, busYearRange.end).length < 1) {
+          toast.error('Choose a valid start and end month.')
+          return
+        }
+
+        let firstCreated: Course | null = null
+        for (const tier of validTiers) {
+          const collectionName = busCollectionName(routeLabel, tier.stop_name.trim())
+          const res = await createCourse.mutateAsync({
+            name: collectionName,
+            grade: collectionName,
+            description: form.description || `Bus stop fee — ${tier.stop_name.trim()}`,
+            status: form.status,
+            meta: busCollectionMeta(routeLabel, tier.stop_name.trim(), tier.annual_fee_inr),
+          })
+          const created = (res as { data?: { course?: Course } })?.data?.course ?? null
+          const courseId = created ? toId(created) : ''
+          if (created && courseId) {
+            await upsertFeePlan.mutateAsync(buildBusFeePlan(courseId, collectionName, tier.annual_fee_inr))
+            if (!firstCreated) firstCreated = created
+          }
+        }
+
+        refreshCollections()
+        if (firstCreated) openPanel(firstCreated, 'fees')
+        toast.success(
+          `Bus route saved — ${validTiers.length} stop fee tier${validTiers.length === 1 ? '' : 's'} created.`,
+        )
       } else {
         if (feeBuilderRef.current?.hasFeeConfigured() && !feeBuilderRef.current.validate()) {
           return
@@ -206,7 +324,7 @@ export function CoursesPage() {
           description: form.description || null,
           status: form.status,
         })
-        const created = (res as any)?.data?.course ?? null
+        const created = (res as { data?: { course?: Course } })?.data?.course ?? null
         const courseId = created ? toId(created) : ''
 
         if (created && courseId && feeBuilderRef.current?.hasFeeConfigured()) {
@@ -544,13 +662,33 @@ export function CoursesPage() {
               <CalendarRange className="mr-1.5 h-4 w-4" />
               Start new year
             </Button>
-            <Button className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 shadow-md shadow-violet-500/20" onClick={openAdd}>
+            <Button
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => openAdd(FEE_COLLECTION_KIND_BUS)}
+            >
+              <Bus className="mr-1.5 h-4 w-4" />
+              Add bus route
+            </Button>
+            <Button
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 shadow-md shadow-violet-500/20"
+              onClick={() => openAdd(FEE_COLLECTION_KIND_GENERAL)}
+            >
               <Plus className="mr-1.5 h-4 w-4" />
               {ADD_COLLECTION}
             </Button>
           </div>
         }
       />
+
+      {kindFilter === 'bus' && (
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+          <strong>Same bus, different stop = different fee tier.</strong> Example: 10 Khed students → assign{' '}
+          <span className="font-medium">… — Khed</span> tier; 5 Dasturi students → assign{' '}
+          <span className="font-medium">… — Dasturi</span> tier. Send payment links from{' '}
+          <span className="font-medium">Payments</span> (pick the student&apos;s stop tier).
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
@@ -566,15 +704,26 @@ export function CoursesPage() {
           trendUp={enrolledStudents > 0}
         />
         <MetricCard label="Fee plans configured" value={String(feeConfigured)} trend={`${archivedCourses} archived`} trendUp={feeConfigured > 0} />
-        <MetricCard label="Installments supported" value="1–24" trend="Flexible distributions" trendUp />
+        <MetricCard
+          label="Bus routes"
+          value={String(busRouteCount)}
+          trend={`${coursePagination.items.filter(isBusCollection).length} stop fee tiers`}
+          trendUp={busRouteCount > 0}
+        />
       </div>
 
       <Modal
         open={showForm}
         onClose={() => setShowForm(false)}
-        title={editing ? EDIT_COLLECTION : ADD_COLLECTION}
-        description={editing ? 'Update name, status, or description.' : 'Set a name, then define total amount and installments.'}
-        size={editing ? 'md' : 'lg'}
+        title={editing ? EDIT_COLLECTION : form.collectionKind === FEE_COLLECTION_KIND_BUS ? 'Add bus route' : ADD_COLLECTION}
+        description={
+          editing
+            ? 'Update name, status, or description.'
+            : form.collectionKind === FEE_COLLECTION_KIND_BUS
+              ? 'Set the route, fee period, and stop-wise annual fees.'
+              : 'Set a name, then define total amount and installments.'
+        }
+        size={editing ? 'md' : 'xl'}
         footer={
           <>
             <Button variant="outline" className="rounded-lg" onClick={() => setShowForm(false)}>
@@ -594,61 +743,115 @@ export function CoursesPage() {
                   : 'Save changes'
                 : createCourse.isPending || upsertFeePlan.isPending
                   ? 'Saving…'
+                : form.collectionKind === FEE_COLLECTION_KIND_BUS
+                  ? 'Create bus fees'
                   : SAVE_COLLECTION_AND_FEES}
             </Button>
           </>
         }
       >
         <div className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="space-y-1.5 md:col-span-2">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {COLLECTION_NAME_LABEL}
-              </Label>
-              <Input
-                className="h-10 rounded-lg"
-                value={form.course_grade}
-                onChange={(e) => setForm({ ...form, course_grade: e.target.value })}
-                placeholder={COLLECTION_NAME_PLACEHOLDER}
-                autoFocus
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</Label>
-              <select
-                className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value as 'active' | 'inactive' | 'archived' })}
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="archived">Archived</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Description <span className="font-normal text-muted-foreground/70">(optional)</span>
-            </Label>
-            <textarea
-              rows={2}
-              className="flex min-h-[72px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/25"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="Notes for staff (not shown to students)"
-            />
-          </div>
-
           {!editing && (
+            <div className="grid grid-cols-2 gap-1 rounded-xl border border-border/60 bg-muted/30 p-1">
+              {(
+                [
+                  { id: FEE_COLLECTION_KIND_GENERAL, label: 'General fee', icon: BookOpen },
+                  { id: FEE_COLLECTION_KIND_BUS, label: BUS_COLLECTION_LABEL, icon: Bus },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, collectionKind: opt.id }))}
+                  className={cn(
+                    'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors',
+                    form.collectionKind === opt.id
+                      ? 'bg-card text-violet-800 shadow-sm dark:text-violet-200'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <opt.icon className="h-4 w-4" />
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-border/60 bg-muted/10 p-5">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {form.collectionKind === FEE_COLLECTION_KIND_BUS && !editing
+                    ? 'Bus route name'
+                    : COLLECTION_NAME_LABEL}
+                </Label>
+                <Input
+                  className="h-11 rounded-lg"
+                  value={form.course_grade}
+                  onChange={(e) => setForm({ ...form, course_grade: e.target.value })}
+                  placeholder={
+                    form.collectionKind === FEE_COLLECTION_KIND_BUS && !editing
+                      ? BUS_COLLECTION_PLACEHOLDER
+                      : COLLECTION_NAME_PLACEHOLDER
+                  }
+                  autoFocus
+                />
+                {!editing && form.collectionKind !== FEE_COLLECTION_KIND_BUS && (
+                  <p className="text-xs text-muted-foreground">{COLLECTION_NAME_HINT}</p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</Label>
+                <select
+                  className="flex h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value as 'active' | 'inactive' | 'archived' })}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+            </div>
+
+            {((!editing && form.collectionKind !== FEE_COLLECTION_KIND_BUS) || editing) && (
+              <div className="mt-4 space-y-1.5">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Description <span className="font-normal text-muted-foreground/70">(optional)</span>
+                </Label>
+                <textarea
+                  rows={2}
+                  className="flex min-h-[72px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  placeholder="Notes for staff (not shown to students)"
+                />
+              </div>
+            )}
+          </div>
+
+          {!editing && form.collectionKind === FEE_COLLECTION_KIND_BUS ? (
+            <BusStopTiersEditor
+              tiers={busStopTiers}
+              onChange={setBusStopTiers}
+              yearRange={busYearRange}
+              onYearRangeChange={setBusYearRange}
+            />
+          ) : !editing ? (
             <div className="border-t border-border/60 pt-5">
               <div className="mb-4 flex items-baseline justify-between">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fee structure</h3>
                 <span className="text-[11px] text-muted-foreground">Amount · line items · installments</span>
               </div>
-              <CourseFeeBuilder ref={feeBuilderRef} courseGrade={form.course_grade} showSaveButton={false} compact />
+              <CourseFeeBuilder
+                ref={feeBuilderRef}
+                courseGrade={form.course_grade}
+                showSaveButton={false}
+                compact
+                preset="default"
+              />
             </div>
-          )}
+          ) : null}
         </div>
       </Modal>
 
@@ -676,7 +879,30 @@ export function CoursesPage() {
             countLabel={`${coursePagination.total.toLocaleString('en-IN')} collections`}
             pagination={tablePagination}
             filterSlot={
-              <div className="flex flex-wrap gap-1 rounded-lg border border-border/60 bg-muted/30 p-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap gap-1 rounded-lg border border-border/60 bg-muted/30 p-1">
+                  {(
+                    [
+                      { id: 'all', label: 'All types' },
+                      { id: 'bus', label: 'Bus fees' },
+                      { id: 'general', label: 'Other fees' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setKindFilter(tab.id)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                        kindFilter === tab.id
+                          ? 'bg-white text-violet-700 shadow-sm dark:bg-card'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1 rounded-lg border border-border/60 bg-muted/30 p-1">
                 {(
                   [
                     { id: 'all', label: 'All' },
@@ -697,6 +923,7 @@ export function CoursesPage() {
                     {tab.label}
                   </button>
                 ))}
+                </div>
               </div>
             }
           >
@@ -741,7 +968,7 @@ export function CoursesPage() {
                           : 'No collections match this filter.'}
                       </p>
                       {coursePagination.total === 0 && (
-                        <Button className="mt-4 rounded-lg bg-violet-600 font-semibold" onClick={openAdd}>
+                        <Button className="mt-4 rounded-lg bg-violet-600 font-semibold" onClick={() => openAdd()}>
                           {ADD_COLLECTION}
                         </Button>
                       )}
@@ -753,6 +980,8 @@ export function CoursesPage() {
                     const archived = (c.status ?? 'active') === 'archived'
                     const inactive = c.status === 'inactive'
                     const statusKey = archived ? 'archived' : inactive ? 'inactive' : 'active'
+                    const bus = isBusCollection(c)
+                    const busDisplay = bus ? busCollectionDisplay(c) : null
 
                     return (
                       <tr
@@ -765,13 +994,27 @@ export function CoursesPage() {
                       >
                         <td className="px-5 py-4">
                           <div className="flex min-w-0 items-center gap-3">
-                            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950/40">
-                              <BookOpen className="h-4 w-4" />
+                            <span
+                              className={cn(
+                                'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+                                bus
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40'
+                                  : 'bg-violet-100 text-violet-700 dark:bg-violet-950/40',
+                              )}
+                            >
+                              {bus ? <Bus className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />}
                             </span>
                             <div className="min-w-0">
-                              <div className="truncate font-bold text-foreground">{c.grade ?? c.name}</div>
+                              <div className="flex items-center gap-2 truncate font-bold text-foreground">
+                                <span className="truncate">
+                                  {busDisplay?.stop ? `${busDisplay.stop} stop` : c.grade ?? c.name}
+                                </span>
+                                {bus && <StatusBadge status="Bus fee" variant="warning" />}
+                              </div>
                               <div className="truncate text-xs text-muted-foreground">
-                                {c.description?.trim() || 'No description'}
+                                {busDisplay?.stop
+                                  ? busDisplay.route
+                                  : c.description?.trim() || 'No description'}
                               </div>
                             </div>
                           </div>

@@ -56,7 +56,7 @@ export function Modal({ open, onClose, title, description, size = 'lg', footer, 
           aria-labelledby={title ? 'modal-title' : undefined}
         >
           {(title || description) && (
-            <div className="relative shrink-0 border-b border-border/60 bg-muted/20 px-5 py-3.5">
+            <div className="relative shrink-0 border-b border-border/60 bg-muted/20 px-6 py-4">
               {title && (
                 <h2 id="modal-title" className="pr-10 text-lg font-bold leading-tight tracking-tight text-foreground">
                   {title}
@@ -76,9 +76,9 @@ export function Modal({ open, onClose, title, description, size = 'lg', footer, 
               </Button>
             </div>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
           {footer && (
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border/60 bg-muted/10 px-5 py-3.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border/60 bg-muted/10 px-6 py-4">
               {footer}
             </div>
           )}

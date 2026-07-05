@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { AnchoredMenuPortal } from '@/components/ui/anchored-menu'
+import { isBusStopCollection } from '@/lib/bus-route'
 import { useMemo, useRef, useState } from 'react'
 
 export interface StudentRow {
@@ -35,6 +36,7 @@ export interface CourseOption {
   grade?: string
   status?: string
   has_fee_plan?: boolean
+  meta?: Record<string, unknown>
 }
 
 const avatarColors = [
@@ -74,7 +76,6 @@ interface StudentDataTableProps {
   onSendPaymentLink?: (student: StudentRow) => void
   onDelete?: (student: StudentRow) => void
   rowMenuItems?: (student: StudentRow) => CollectionActionItem[]
-  onBatchChange?: (student: StudentRow, courseId: string, enrolled: boolean) => void
   onSetPrimaryClass?: (student: StudentRow, courseId: string) => void
   courses?: CourseOption[]
   updatingStudentId?: string | null
@@ -135,6 +136,7 @@ export function ClassCollectionPicker({
         menuRef={menuRef}
         menuWidth={256}
         menuHeight={menuHeight}
+        overlayKey={`class-picker-${student.id}`}
         onClose={() => setOpen(false)}
       >
         <div className="border-b border-border/60 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -199,12 +201,13 @@ export function BatchPicker({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const activeCourses = courses.filter((c) => c.status !== 'archived' && c.status !== 'inactive')
+  const otherFeeCourses = useMemo(() => activeCourses.filter((c) => !isBusStopCollection(c)), [activeCourses])
 
   const enrolledIds = (student.courseIds ?? []).filter((id) => id !== excludeCourseId)
   const enrolledCourses = enrolledIds
-    .map((id) => courses.find((c) => c.id === id))
+    .map((id) => otherFeeCourses.find((c) => c.id === id))
     .filter((c): c is CourseOption => Boolean(c))
-  const availableCourses = activeCourses.filter((c) => !enrolledIds.includes(c.id) && c.id !== excludeCourseId)
+  const availableCourses = otherFeeCourses.filter((c) => !enrolledIds.includes(c.id) && c.id !== excludeCourseId)
   const unassigned = enrolledCourses.length === 0
   const menuHeight = Math.min(360, 120 + availableCourses.length * 40 + enrolledCourses.length * 36)
 
@@ -266,6 +269,7 @@ export function BatchPicker({
         menuRef={menuRef}
         menuWidth={256}
         menuHeight={menuHeight}
+        overlayKey={`batch-picker-${student.id}`}
         onClose={() => setOpen(false)}
       >
         {enrolledCourses.length > 0 && (
@@ -298,7 +302,9 @@ export function BatchPicker({
             <div className="px-3 py-4 text-sm text-muted-foreground">
               {activeCourses.length === 0
                 ? 'No collections yet. Add one from Fee collections.'
-                : 'All other fees are already assigned.'}
+                : otherFeeCourses.length === 0
+                  ? 'No other fee collections configured.'
+                  : 'All other fees are already assigned.'}
             </div>
           ) : (
             availableCourses.map((course) => (
@@ -331,7 +337,6 @@ export function StudentDataTable({
   onSendPaymentLink,
   onDelete,
   rowMenuItems,
-  onBatchChange,
   onSetPrimaryClass,
   courses = [],
   updatingStudentId,
@@ -341,8 +346,8 @@ export function StudentDataTable({
   pagination,
 }: StudentDataTableProps) {
   const rows = useMemo(() => students, [students])
-  const showEnrollment = !hideEnrollmentColumns && (onBatchChange || onSetPrimaryClass)
-  const colCount = showEnrollment ? 7 : 5
+  const showEnrollment = !hideEnrollmentColumns && !!onSetPrimaryClass
+  const colCount = showEnrollment ? 6 : 5
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card shadow-sm">
@@ -378,7 +383,6 @@ export function StudentDataTable({
             <tr className="border-b border-border/60 bg-muted/20 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               <th className="px-4 py-3">Student</th>
               {showEnrollment && <th className="min-w-[130px] px-4 py-3">Class</th>}
-              {showEnrollment && <th className="min-w-[150px] px-4 py-3">Other fees</th>}
               <th className="px-4 py-3">Contact</th>
               <th className="px-4 py-3">Fees</th>
               <th className="px-4 py-3">Status</th>
@@ -449,21 +453,6 @@ export function StudentDataTable({
                         )}
                       </td>
                     )}
-                    {showEnrollment && (
-                      <td className="align-middle px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        {onBatchChange ? (
-                          <BatchPicker
-                            student={s}
-                            courses={courses}
-                            isUpdating={updatingStudentId === s.id}
-                            excludeCourseId={s.courseId ?? s.courseIds[0]}
-                            onToggle={(courseId, enrolled) => onBatchChange(s, courseId, enrolled)}
-                          />
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </td>
-                    )}
                     <td className="align-middle px-4 py-3">
                       <div className="space-y-1 text-muted-foreground">
                         {s.email && (
@@ -519,7 +508,7 @@ export function StudentDataTable({
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                        <CollectionActionsMenu items={rowMenuItems?.(s) ?? []} />
+                        <CollectionActionsMenu items={rowMenuItems?.(s) ?? []} submenuLayout="flyout" />
                       </div>
                     </td>
                   </tr>

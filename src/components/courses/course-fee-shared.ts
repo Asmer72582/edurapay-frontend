@@ -16,7 +16,12 @@ export type FeePlanPayload = {
   status: 'active'
 }
 
-export const INSTALLMENT_PRESETS = [1, 2, 3, 4, 6, 8, 12]
+export const INSTALLMENT_PRESETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+
+/** Bus fee routes support every month count from 1 through 12. */
+export const BUS_INSTALLMENT_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const
+
+export const BUS_FEE_DEFAULT_INSTALLMENTS = 12
 
 export const CATEGORY_PRESETS = [
   'College Fee',

@@ -182,6 +182,7 @@ export function StudentsAdminPage() {
       grade: c.grade,
       status: c.status,
       has_fee_plan: Boolean((c as { has_fee_plan?: boolean }).has_fee_plan),
+      meta: (c as { meta?: Record<string, unknown> }).meta,
     })) satisfies CourseOption[]
   }, [dashboardData])
 
@@ -424,6 +425,12 @@ export function StudentsAdminPage() {
       onDeactivate: () => deactivate(s),
       onReactivate: () => reactivate(s),
       onDelete: () => removeStudent(s),
+      otherFees: {
+        courses,
+        onToggle: (courseId, enrolled) => {
+          void handleBatchChange(s, courseId, enrolled)
+        },
+      },
     })
 
   const bulkPreview = useMemo(() => {
@@ -1046,7 +1053,6 @@ export function StudentsAdminPage() {
             isLoading={isLoading}
             courses={courses}
             updatingStudentId={updatingBatchId}
-            onBatchChange={handleBatchChange}
             onSetPrimaryClass={handleSetPrimaryClass}
             hideEnrollmentColumns={panelOpen && !!selected}
             selectedStudentId={panelOpen ? selected?.id ?? null : null}

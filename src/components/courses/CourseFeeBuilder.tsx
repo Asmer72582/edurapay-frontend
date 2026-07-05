@@ -27,6 +27,7 @@ import {
   dueDateForMonth,
   FEE_STEPS,
   formatInr,
+  BUS_FEE_DEFAULT_INSTALLMENTS,
   INSTALLMENT_PRESETS,
   MONTH_NAMES,
   monthKey,
@@ -54,6 +55,8 @@ type CourseFeeBuilderProps = {
   onSaved?: () => void
   /** Tighter layout for modals — lighter step panels */
   compact?: boolean
+  /** Pre-fill bus fee defaults (12 monthly installments, Transport line item) */
+  preset?: 'bus' | 'default'
 }
 
 function toId(v: unknown) {
@@ -61,7 +64,7 @@ function toId(v: unknown) {
 }
 
 export const CourseFeeBuilder = forwardRef<CourseFeeBuilderRef, CourseFeeBuilderProps>(function CourseFeeBuilder(
-  { courseId = '', courseGrade, showSaveButton = true, onSaved, compact = false },
+  { courseId = '', courseGrade, showSaveButton = true, onSaved, compact = false, preset = 'default' },
   ref,
 ) {
   const [step, setStep] = useState<FeeStep>(1)
@@ -84,15 +87,32 @@ export const CourseFeeBuilder = forwardRef<CourseFeeBuilderRef, CourseFeeBuilder
     setPlanName(courseGrade.trim() ? `${courseGrade.trim()} Fee Plan` : '')
     setLoadedPlanId(null)
     setStep(1)
-    setUseCategories(false)
-    setCategories([])
     setCustomizeInstallments(false)
     setYearRange(defaultAcademicYearRange())
     if (!courseId) {
       setTotalAmount(0)
       setInstallments([])
+      if (preset === 'bus') {
+        setUseCategories(true)
+        setCategories([{ name: 'Transport', amount: 0 }])
+        setInstallmentCount(BUS_FEE_DEFAULT_INSTALLMENTS)
+      } else {
+        setUseCategories(false)
+        setCategories([])
+        setInstallmentCount(4)
+      }
     }
-  }, [courseGrade, courseId])
+  }, [courseGrade, courseId, preset])
+
+  useEffect(() => {
+    if (preset !== 'bus' || courseId || !useCategories) return
+    setCategories((prev) => {
+      const transport = prev.find((c) => c.name === 'Transport')
+      if (transport && transport.amount === totalAmount) return prev
+      const other = prev.filter((c) => c.name !== 'Transport')
+      return [{ name: 'Transport', amount: totalAmount }, ...other]
+    })
+  }, [preset, courseId, totalAmount, useCategories])
 
   const loadPlan = (p: Record<string, unknown>) => {
     skipCountSync.current = true

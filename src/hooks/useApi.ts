@@ -136,6 +136,24 @@ export interface InstituteDashboardPayload {
     status: string
     created_at?: string
   }[]
+  bus_fees?: {
+    total_collected_inr: number
+    total_assigned_inr: number
+    total_pending_inr: number
+    total_overdue_inr: number
+    bus_count: number
+    by_bus: {
+      bus_key: string
+      bus_name: string
+      route_label: string | null
+      collected_inr: number
+      pending_inr: number
+      overdue_inr: number
+      total_assigned_inr: number
+      student_count: number
+      stop_count: number
+    }[]
+  }
 }
 
 export function useCurrentInstitute() {
@@ -609,6 +627,177 @@ export function useUpdateScholarshipScheme() {
       apiPatch(`/v1/scholarship-schemes/${id}`, payload),
   })
 }
+
+export type TransportBus = {
+  id?: string
+  _id?: string
+  name: string
+  code?: string
+  vehicle_number?: string
+  capacity?: number
+  driver_name?: string
+  driver_phone?: string
+  status?: string
+}
+
+export type TransportRoute = {
+  id?: string
+  _id?: string
+  bus_id: string
+  bus_name?: string
+  name: string
+  code?: string
+  stops?: string[]
+  annual_fee_inr: number
+  installment_count: number
+  academic_year: string
+  due_day_of_month?: number
+  course_id?: string
+  fee_plan_id?: string
+  status?: string
+}
+
+export type StudentTransportAssignment = {
+  id?: string
+  _id?: string
+  student_id: string
+  student_name?: string
+  student_roll_no?: string
+  bus_id: string
+  route_id: string
+  route_name?: string
+  pickup_stop?: string
+  drop_stop?: string
+  academic_year?: string
+  status?: string
+}
+
+function transportId(row: { id?: string; _id?: string }) {
+  return String(row.id ?? row._id ?? '')
+}
+
+export function useTransportBuses(search?: string, status = 'active') {
+  return useQuery({
+    queryKey: ['transport-buses', search, status],
+    queryFn: () =>
+      apiGet<Paginated<TransportBus>>('/v1/transport/buses', {
+        search: search || undefined,
+        status: status !== 'all' ? status : undefined,
+        per_page: 100,
+      }),
+  })
+}
+
+export function useCreateTransportBus() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: Partial<TransportBus>) => apiPost('/v1/transport/buses', payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['transport-buses'] }),
+  })
+}
+
+export function useUpdateTransportBus() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<TransportBus> }) =>
+      apiPatch(`/v1/transport/buses/${id}`, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['transport-buses'] }),
+  })
+}
+
+export function useTransportRoutes(busId?: string, status = 'active') {
+  return useQuery({
+    queryKey: ['transport-routes', busId, status],
+    queryFn: () =>
+      apiGet<Paginated<TransportRoute>>('/v1/transport/routes', {
+        bus_id: busId || undefined,
+        status: status !== 'all' ? status : undefined,
+        per_page: 100,
+      }),
+    enabled: !!busId,
+  })
+}
+
+export function usePreviewTransportInstallments() {
+  return useMutation({
+    mutationFn: (payload: {
+      annual_fee_inr: number
+      installment_count: number
+      academic_year?: string
+      due_day_of_month?: number
+    }) => apiPost<{ installments: { label: string; due_date: string; amount: number }[] }>(
+      '/v1/transport/routes/preview-installments',
+      payload,
+    ),
+  })
+}
+
+export function useCreateTransportRoute() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: Partial<TransportRoute>) => apiPost('/v1/transport/routes', payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['transport-routes'] })
+      qc.invalidateQueries({ queryKey: ['courses'] })
+      qc.invalidateQueries({ queryKey: ['fee-plans'] })
+    },
+  })
+}
+
+export function useUpdateTransportRoute() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<TransportRoute> }) =>
+      apiPatch(`/v1/transport/routes/${id}`, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['transport-routes'] })
+      qc.invalidateQueries({ queryKey: ['courses'] })
+      qc.invalidateQueries({ queryKey: ['fee-plans'] })
+    },
+  })
+}
+
+export function useTransportAssignments(routeId?: string) {
+  return useQuery({
+    queryKey: ['transport-assignments', routeId],
+    queryFn: () =>
+      apiGet<Paginated<StudentTransportAssignment>>('/v1/transport/assignments', {
+        route_id: routeId || undefined,
+        per_page: 100,
+      }),
+    enabled: !!routeId,
+  })
+}
+
+export function useAssignStudentsTransport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: {
+      route_id: string
+      student_ids: string[]
+      pickup_stop?: string
+      drop_stop?: string
+    }) => apiPost('/v1/transport/assignments', payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['transport-assignments'] })
+      qc.invalidateQueries({ queryKey: ['students'] })
+      qc.invalidateQueries({ queryKey: ['fee-plans'] })
+    },
+  })
+}
+
+export function useUnassignStudentTransport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiDelete(`/v1/transport/assignments/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['transport-assignments'] })
+      qc.invalidateQueries({ queryKey: ['students'] })
+    },
+  })
+}
+
+export { transportId }
 
 export function useStudentConcessions(studentId?: string, academicYear?: string) {
   return useQuery({
@@ -1146,6 +1335,7 @@ export function usePaymentLinkPreview(
   studentId: string,
   filters: {
     course_id?: string
+    route_group?: string
     installment_strategy?: string
     installment_ids?: string[]
     due_month?: string
@@ -1158,6 +1348,7 @@ export function usePaymentLinkPreview(
       apiGet<PaymentLinkPreview>('/v1/payment-links/preview', {
         student_id: studentId,
         course_id: filters.course_id || undefined,
+        route_group: filters.route_group || undefined,
         installment_strategy: filters.installment_strategy || 'auto',
         installment_ids: filters.installment_ids?.length ? filters.installment_ids : undefined,
         due_month: filters.due_month || undefined,
@@ -1173,13 +1364,22 @@ export function useSendPaymentLinks() {
   })
 }
 
-export function useOutstandingPaymentLinkCount(courseId: string, enabled: boolean) {
+export function useOutstandingPaymentLinkCount(
+  scope: { course_id?: string; route_group?: string },
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: ['payment-links-outstanding-count', courseId],
+    queryKey: ['payment-links-outstanding-count', scope],
     queryFn: () =>
-      apiGet<{ count: number; enrolled_active_count: number; fully_paid_count: number; course_id: string | null }>(
-        '/v1/payment-links/outstanding-count', {
-        course_id: courseId || undefined,
+      apiGet<{
+        count: number
+        enrolled_active_count: number
+        fully_paid_count: number
+        course_id: string | null
+        route_group: string | null
+      }>('/v1/payment-links/outstanding-count', {
+        course_id: scope.course_id || undefined,
+        route_group: scope.route_group || undefined,
       }),
     enabled,
     staleTime: 30_000,

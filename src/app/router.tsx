@@ -136,6 +136,7 @@ export const router = createBrowserRouter([
               { path: 'institute/transactions', element: <TransactionsPage /> },
               { path: 'institute/courses', element: <CoursesPage /> },
               { path: 'institute/scholarships', element: <ScholarshipSchemesPage /> },
+              { path: 'institute/transport', element: <Navigate to="/app/institute/courses?kind=bus" replace /> },
               { path: 'institute/invoices', element: <InvoicesPage /> },
               { path: 'institute/notifications', element: <NotificationsPage /> },
               { path: 'institute/reports', element: <ReportsPage /> },
