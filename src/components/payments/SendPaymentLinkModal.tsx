@@ -6,8 +6,7 @@ import {
   Loader2,
   Search,
   Send,
-  Sparkles,
-  Users,
+  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
@@ -26,25 +25,14 @@ import {
 import type { InstallmentStrategy } from '@/types/payment-link'
 import { cn } from '@/lib/utils'
 
-type Mode = 'single' | 'multiple' | 'bulk'
+type FeeChoice = 'auto' | 'all_outstanding' | 'specific_month'
+type BalanceFilter = 'all' | 'with_balance'
 
-const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: 'single', label: 'One student', hint: 'Pick one person' },
-  { id: 'multiple', label: 'Several', hint: 'Choose from list' },
-  { id: 'bulk', label: 'All with balance', hint: 'Everyone due' },
+const FEE_CHOICES: { value: FeeChoice; label: string }[] = [
+  { value: 'auto', label: 'Next due' },
+  { value: 'all_outstanding', label: 'All dues' },
+  { value: 'specific_month', label: 'By month' },
 ]
-
-const STRATEGIES_BASE: { value: InstallmentStrategy; label: string; hint: string }[] = [
-  { value: 'auto', label: 'Next due installment', hint: 'Current or earliest unpaid fee' },
-  { value: 'specific_month', label: 'Specific month', hint: 'All unpaid fees due in the month you pick' },
-  { value: 'all_outstanding', label: 'All outstanding fees', hint: 'Everything the student still owes' },
-]
-
-const STRATEGY_SELECTED: { value: InstallmentStrategy; label: string; hint: string } = {
-  value: 'selected',
-  label: 'Choose specific fees',
-  hint: 'Pick exact installments for one student',
-}
 
 const EXPIRY_OPTIONS = [
   { value: '7', label: '7 days' },
@@ -64,26 +52,13 @@ function buildDueMonthOptions() {
   for (let offset = -6; offset <= 18; offset += 1) {
     const d = new Date(now.getFullYear(), now.getMonth() + offset, 1)
     const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    const label = d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+    const label = d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
     options.push({ value, label })
   }
   return options
 }
 
 const DUE_MONTH_OPTIONS = buildDueMonthOptions()
-
-function dueMonthLabel(value: string) {
-  return DUE_MONTH_OPTIONS.find((o) => o.value === value)?.label ?? value
-}
-
-function allStrategyOptions(mode: Mode) {
-  return mode === 'single' ? [...STRATEGIES_BASE, STRATEGY_SELECTED] : STRATEGIES_BASE
-}
-
-function installmentPickerLabel(installments: { id: string; label: string; amount_inr: number }[], inst: { label: string; amount_inr: number }) {
-  const duplicateLabels = installments.filter((row) => row.label === inst.label).length > 1
-  return duplicateLabels ? `${inst.label} · ${formatInr(inst.amount_inr)} fee` : inst.label
-}
 
 function toId(s: Record<string, unknown>) {
   return String(s.id ?? s._id ?? '')
@@ -99,12 +74,62 @@ function studentBalance(s: Record<string, unknown>) {
   return Number(s.balance_due ?? s.outstanding ?? 0)
 }
 
-function strategyLabel(value: InstallmentStrategy, dueMonth?: string) {
-  if (value === 'specific_month' && dueMonth) {
-    return dueMonthLabel(dueMonth)
+function feeTypeSummary(feeChoice: FeeChoice, dueMonth: string) {
+  if (feeChoice === 'specific_month') {
+    const month = DUE_MONTH_OPTIONS.find((o) => o.value === dueMonth)?.label ?? dueMonth
+    return `Fees due in ${month}`
   }
-  const match = allStrategyOptions('single').find((s) => s.value === value)
-  return match?.label ?? value
+  if (feeChoice === 'all_outstanding') return 'All outstanding fees'
+  return 'Next due installment'
+}
+
+function FeePill({
+  label,
+  active,
+  onClick,
+}: {
+  label: string
+  active: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors',
+        active
+          ? 'border-violet-500 bg-violet-600 text-white shadow-sm'
+          : 'border-border/70 bg-background text-muted-foreground hover:border-violet-300 hover:text-foreground',
+      )}
+    >
+      {label}
+    </button>
+  )
+}
+
+function FilterChip({
+  label,
+  onRemove,
+}: {
+  label: string
+  onRemove?: () => void
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-800">
+      {label}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="rounded-full p-0.5 hover:bg-violet-200/80"
+          aria-label={`Remove ${label} filter`}
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+    </span>
+  )
 }
 
 function NotifyPill({
@@ -121,15 +146,180 @@ function NotifyPill({
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+        'inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors',
         active
           ? 'border-violet-500 bg-violet-100 text-violet-800'
           : 'border-border/70 bg-background text-muted-foreground hover:border-violet-200',
       )}
     >
-      {active && <Check className="mr-1.5 h-3.5 w-3.5" />}
+      {active && <Check className="mr-1 h-3 w-3" />}
       {label}
     </button>
+  )
+}
+
+function SelectionSidebar({
+  sendToAll,
+  outstandingCount,
+  outstandingCountLoading,
+  scopeLabel,
+  feeSummary,
+  selectedIds,
+  studentById,
+  singlePreview,
+  previewLoading,
+  previewError,
+  onRemoveStudent,
+  onClearAll,
+  onExitBulk,
+}: {
+  sendToAll: boolean
+  outstandingCount?: number
+  outstandingCountLoading: boolean
+  scopeLabel: string
+  feeSummary: string
+  selectedIds: string[]
+  studentById: Record<string, Record<string, unknown>>
+  singlePreview?: {
+    amount: number
+    period: string
+    studentName: string
+  } | null
+  previewLoading: boolean
+  previewError?: string
+  onRemoveStudent: (id: string) => void
+  onClearAll: () => void
+  onExitBulk: () => void
+}) {
+  const selectedTotal = selectedIds.reduce((sum, id) => {
+    const s = studentById[id]
+    return sum + (s ? studentBalance(s) : 0)
+  }, 0)
+
+  const hasSelection = sendToAll || selectedIds.length > 0
+
+  return (
+    <aside className="flex min-h-[320px] flex-col rounded-xl border border-violet-200/70 bg-gradient-to-b from-violet-50/80 to-card lg:min-h-0">
+      <div className="border-b border-violet-200/50 px-4 py-3">
+        <p className="text-sm font-semibold text-foreground">Send summary</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Review who gets the link and which fees apply.</p>
+      </div>
+
+      <div className="space-y-2 border-b border-violet-200/40 px-4 py-3">
+        <div className="rounded-lg bg-white/70 px-3 py-2 dark:bg-background/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Collection</p>
+          <p className="mt-0.5 text-sm font-medium text-foreground">{scopeLabel}</p>
+        </div>
+        <div className="rounded-lg bg-white/70 px-3 py-2 dark:bg-background/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Fee type</p>
+          <p className="mt-0.5 text-sm font-medium text-foreground">{feeSummary}</p>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col px-4 py-3">
+        {!hasSelection ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center text-sm text-muted-foreground">
+            <p>No students selected yet.</p>
+            <p className="text-xs">Pick from the list or use &ldquo;All with balance&rdquo;.</p>
+          </div>
+        ) : sendToAll ? (
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-violet-900">
+              {outstandingCountLoading
+                ? 'Counting students…'
+                : typeof outstandingCount === 'number'
+                  ? `${outstandingCount.toLocaleString('en-IN')} students with balance`
+                  : 'All students with balance'}
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Each student receives a link for their own {feeSummary.toLowerCase()}.
+            </p>
+            <Button type="button" variant="outline" size="sm" className="w-full rounded-lg" onClick={onExitBulk}>
+              Pick individuals instead
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-muted-foreground">
+                {selectedIds.length} student{selectedIds.length === 1 ? '' : 's'}
+              </p>
+              <button type="button" onClick={onClearAll} className="text-xs font-medium text-violet-700 hover:underline">
+                Clear all
+              </button>
+            </div>
+            <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+              {selectedIds.map((id) => {
+                const s = studentById[id]
+                if (!s) {
+                  return (
+                    <li key={id} className="rounded-lg border border-border/60 bg-background px-3 py-2 text-xs text-muted-foreground">
+                      Student {id.slice(0, 8)}…
+                    </li>
+                  )
+                }
+                return (
+                  <li
+                    key={id}
+                    className="flex items-start gap-2 rounded-lg border border-border/60 bg-background px-3 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{studentName(s)}</p>
+                      {s.roll_no ? (
+                        <p className="text-xs text-muted-foreground">Roll {String(s.roll_no)}</p>
+                      ) : null}
+                      <p className="mt-0.5 text-xs text-violet-700">{feeSummary}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="text-sm font-semibold tabular-nums text-rose-600">
+                        {formatInr(studentBalance(s))}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveStudent(id)}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label={`Remove ${studentName(s)}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            {selectedIds.length > 1 && (
+              <p className="mt-2 border-t border-violet-200/50 pt-2 text-xs text-muted-foreground">
+                Total outstanding shown:{' '}
+                <span className="font-semibold text-foreground">{formatInr(selectedTotal)}</span>
+                <span className="block">Link amount is calculated per student at send time.</span>
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
+      {selectedIds.length === 1 && !sendToAll && (
+        <div className="border-t border-violet-200/50 px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-700">Link preview</p>
+          {previewLoading ? (
+            <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Calculating…
+            </div>
+          ) : singlePreview ? (
+            <div className="mt-1">
+              <p className="text-2xl font-bold tabular-nums text-violet-950">{formatInr(singlePreview.amount)}</p>
+              <p className="text-xs text-violet-800/80">{singlePreview.period}</p>
+            </div>
+          ) : previewError ? (
+            <div className="mt-2 flex items-start gap-1.5 text-xs text-amber-800">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{previewError}</span>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </aside>
   )
 }
 
@@ -146,14 +336,14 @@ export function SendPaymentLinkModal({
   presetStudentId?: string
   presetCourseId?: string
 }) {
-  const [mode, setMode] = useState<Mode>('single')
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState('')
-  const [studentId, setStudentId] = useState('')
+  const [balanceFilter, setBalanceFilter] = useState<BalanceFilter>('with_balance')
   const [selected, setSelected] = useState<string[]>([])
-  const [installmentStrategy, setInstallmentStrategy] = useState<InstallmentStrategy>('auto')
+  const [studentById, setStudentById] = useState<Record<string, Record<string, unknown>>>({})
+  const [sendToAll, setSendToAll] = useState(false)
+  const [feeChoice, setFeeChoice] = useState<FeeChoice>('auto')
   const [dueMonth, setDueMonth] = useState(currentDueMonth)
-  const [pickedInstallments, setPickedInstallments] = useState<string[]>([])
   const [expiresInDays, setExpiresInDays] = useState('30')
   const [customNote, setCustomNote] = useState('')
   const [allowPartial, setAllowPartial] = useState(true)
@@ -161,92 +351,111 @@ export function SendPaymentLinkModal({
   const [notifyWhatsapp, setNotifyWhatsapp] = useState(true)
   const [showMore, setShowMore] = useState(false)
 
+  const installmentStrategy: InstallmentStrategy =
+    feeChoice === 'specific_month' ? 'specific_month' : feeChoice
+
   const debouncedSearch = useDebouncedValue(search, 300)
   const { data: coursesData, isLoading: coursesLoading } = useCourseOptions({ enabled: open })
   const { data: studentsData, isLoading: studentsLoading } = useStudents(debouncedSearch, 1, 100, { enabled: open })
   const send = useSendPaymentLinks()
   const feeScope = useMemo(() => parsePaymentLinkScope(scope), [scope])
+
   const { data: outstandingCountData, isLoading: outstandingCountLoading } = useOutstandingPaymentLinkCount(
     feeScope,
-    open && mode === 'bulk',
+    open,
   )
   const outstandingCount = outstandingCountData?.data?.count
-  const enrolledActiveCount = outstandingCountData?.data?.enrolled_active_count
-  const fullyPaidCount = outstandingCountData?.data?.fully_paid_count
-
-  const bulkCountHeadline = useMemo(() => {
-    if (outstandingCountLoading) return 'Counting students…'
-    if (typeof outstandingCount !== 'number') return 'Students with outstanding fees'
-    const due = outstandingCount.toLocaleString('en-IN')
-    if (typeof enrolledActiveCount === 'number' && enrolledActiveCount > outstandingCount) {
-      return `${due} of ${enrolledActiveCount.toLocaleString('en-IN')} enrolled students have fees due`
-    }
-    return `${due} student${outstandingCount === 1 ? '' : 's'} with outstanding fees`
-  }, [outstandingCountLoading, outstandingCount, enrolledActiveCount])
-
-  const strategyOptions = useMemo(
-    () => allStrategyOptions(mode).map((s) => ({ value: s.value, label: s.label })),
-    [mode],
-  )
-
-  const previewFilters = useMemo(
-    () => ({
-      course_id: feeScope.course_id,
-      route_group: feeScope.route_group,
-      installment_strategy: installmentStrategy,
-      installment_ids:
-        installmentStrategy === 'selected' && pickedInstallments.length > 0 ? pickedInstallments : undefined,
-      due_month: installmentStrategy === 'specific_month' ? dueMonth : undefined,
-    }),
-    [feeScope, installmentStrategy, pickedInstallments, dueMonth],
-  )
-
-  const previewEnabled =
-    open &&
-    mode === 'single' &&
-    studentId !== '' &&
-    (installmentStrategy !== 'selected' || pickedInstallments.length > 0)
-
-  const { data: previewData, isFetching: previewLoading } = usePaymentLinkPreview(
-    studentId,
-    previewFilters,
-    previewEnabled,
-  )
-  const preview = previewData?.data
-
-  const feeListEnabled = open && mode === 'single' && studentId !== '' && installmentStrategy === 'selected'
-  const { data: feeListData, isFetching: feeListLoading } = usePaymentLinkPreview(
-    studentId,
-    {
-      course_id: feeScope.course_id,
-      route_group: feeScope.route_group,
-      installment_strategy: 'all_outstanding',
-    },
-    feeListEnabled,
-  )
-  const availableInstallments = feeListData?.data?.installments ?? []
 
   const collections = useMemo(() => {
     const rows = (coursesData?.data?.data ?? []) as Record<string, unknown>[]
     return rows.filter((c) => (c.status ?? 'active') !== 'archived')
   }, [coursesData])
 
-  const selectedScopeLabel = useMemo(() => {
+  const scopeOptions = useMemo(
+    () => buildPaymentLinkScopeOptions(collections).map((o) => ({ value: o.value, label: o.label })),
+    [collections],
+  )
+
+  const busScopeOptions = useMemo(
+    () => buildPaymentLinkScopeOptions(collections).filter((o) => o.kind === 'bus'),
+    [collections],
+  )
+
+  const scopeLabel = useMemo(() => {
     if (!scope) return 'All collections'
-    const options = buildPaymentLinkScopeOptions(collections)
-    return options.find((o) => o.value === scope)?.label ?? 'Selected scope'
-  }, [scope, collections])
+    return scopeOptions.find((o) => o.value === scope)?.label ?? 'Selected scope'
+  }, [scope, scopeOptions])
+
+  const feeSummary = useMemo(() => feeTypeSummary(feeChoice, dueMonth), [feeChoice, dueMonth])
+
+  useEffect(() => {
+    const rows = (studentsData?.data?.data ?? []) as Record<string, unknown>[]
+    if (rows.length === 0) return
+    setStudentById((prev) => {
+      const next = { ...prev }
+      for (const s of rows) {
+        next[toId(s)] = s
+      }
+      return next
+    })
+  }, [studentsData])
+
+  const enrolled = useMemo(() => {
+    const rows = (studentsData?.data?.data ?? []) as Record<string, unknown>[]
+    return rows
+      .filter((s) =>
+        studentMatchesPaymentLinkScope(
+          { course_ids: (s.course_ids as string[]) ?? [] },
+          scope,
+          collections,
+        ),
+      )
+      .filter((s) => (balanceFilter === 'with_balance' ? studentBalance(s) > 0 : true))
+  }, [studentsData, scope, collections, balanceFilter])
+
+  const enrolledIds = useMemo(() => enrolled.map(toId), [enrolled])
+  const singleStudentId = !sendToAll && selected.length === 1 ? selected[0] : ''
+
+  const previewFilters = useMemo(
+    () => ({
+      course_id: feeScope.course_id,
+      route_group: feeScope.route_group,
+      installment_strategy: installmentStrategy,
+      due_month: feeChoice === 'specific_month' ? dueMonth : undefined,
+    }),
+    [feeScope, installmentStrategy, feeChoice, dueMonth],
+  )
+
+  const { data: previewData, isFetching: previewLoading } = usePaymentLinkPreview(
+    singleStudentId,
+    previewFilters,
+    open && !!singleStudentId,
+  )
+  const preview = previewData?.data
+
+  const singlePreview =
+    preview?.ok && preview.preview
+      ? {
+          amount:
+            preview.preview.fee_amount_inr ??
+            preview.preview.institute_base_inr ??
+            preview.preview.gross_inr ??
+            0,
+          period: String(preview.preview.period_label ?? ''),
+          studentName: studentName(studentById[singleStudentId] ?? {}),
+        }
+      : null
 
   useEffect(() => {
     if (!open) return
-    setMode(presetStudentId ? 'single' : 'single')
     setSearch('')
     setScope(presetCourseId ?? '')
-    setStudentId(presetStudentId ?? '')
+    setBalanceFilter('with_balance')
     setSelected(presetStudentId ? [presetStudentId] : [])
-    setInstallmentStrategy('auto')
+    setStudentById({})
+    setSendToAll(false)
+    setFeeChoice('auto')
     setDueMonth(currentDueMonth())
-    setPickedInstallments([])
     setExpiresInDays('30')
     setCustomNote('')
     setAllowPartial(true)
@@ -255,69 +464,48 @@ export function SendPaymentLinkModal({
     setShowMore(false)
   }, [open, presetStudentId, presetCourseId])
 
-  useEffect(() => {
-    if (mode !== 'single' && installmentStrategy === 'selected') {
-      setInstallmentStrategy('auto')
-      setPickedInstallments([])
-    }
-  }, [mode, installmentStrategy])
+  const toggleStudent = (id: string) => {
+    setSendToAll(false)
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
 
-  const enrolled = useMemo(() => {
-    const rows = (studentsData?.data?.data ?? []) as Record<string, unknown>[]
-    return rows.filter((s) =>
-      studentMatchesPaymentLinkScope(
-        { course_ids: (s.course_ids as string[]) ?? [] },
-        scope,
-        collections,
-      ),
-    )
-  }, [studentsData, scope, collections])
+  const removeStudent = (id: string) => {
+    setSelected((prev) => prev.filter((x) => x !== id))
+  }
 
-  const scopeOptions = useMemo(
-    () => buildPaymentLinkScopeOptions(collections).map((o) => ({ value: o.value, label: o.label })),
-    [collections],
-  )
+  const selectAllShown = () => {
+    setSendToAll(false)
+    setSelected(enrolledIds)
+  }
 
-  const selectedStudent = enrolled.find((s) => toId(s) === studentId)
-  const recipientCount = mode === 'single' ? (studentId ? 1 : 0) : mode === 'multiple' ? selected.length : null
+  const apiMode = sendToAll ? 'bulk' : selected.length === 1 ? 'single' : 'multiple'
 
   const submitLabel = useMemo(() => {
-    if (send.isPending) return 'Sending payment links…'
-    if (mode === 'bulk') {
-      if (outstandingCountLoading) return 'Loading student count…'
+    if (send.isPending) return 'Sending…'
+    if (sendToAll) {
+      if (outstandingCountLoading) return 'Send to all with balance'
       if (typeof outstandingCount === 'number') {
         return `Send to ${outstandingCount.toLocaleString('en-IN')} student${outstandingCount === 1 ? '' : 's'}`
       }
-      return 'Send to all students with balance'
+      return 'Send to all with balance'
     }
-    if (mode === 'multiple') {
-      return selected.length
-        ? `Send ${selected.length} payment link${selected.length === 1 ? '' : 's'}`
-        : 'Select students to send'
-    }
-    return studentId
-      ? installmentStrategy === 'selected' && pickedInstallments.length === 0
-        ? 'Select fees to include'
-        : 'Send payment link'
-      : 'Select a student'
-  }, [mode, selected.length, send.isPending, studentId, outstandingCount, outstandingCountLoading])
+    if (selected.length > 1) return `Send ${selected.length} links`
+    if (selected.length === 1) return 'Send payment link'
+    return 'Select students'
+  }, [send.isPending, sendToAll, selected.length, outstandingCount, outstandingCountLoading])
 
   const singleBlocked =
-    mode === 'single' &&
-    !!studentId &&
-    !previewLoading &&
-    (preview?.ok === false ||
-      (installmentStrategy === 'selected' && pickedInstallments.length === 0))
+    apiMode === 'single' && !!singleStudentId && !previewLoading && preview?.ok === false
 
   const canSubmit =
     !send.isPending &&
     !singleBlocked &&
-    (mode === 'bulk' ? !outstandingCountLoading && (outstandingCount ?? 0) > 0 : mode === 'single' ? !!studentId : selected.length > 0)
+    (sendToAll ? !outstandingCountLoading && (outstandingCount ?? 0) > 0 : selected.length > 0)
 
   const submit = async () => {
     try {
       const body: Record<string, unknown> = {
-        mode: mode === 'bulk' ? 'bulk' : mode,
+        mode: apiMode,
         installment_strategy: installmentStrategy,
         expires_in_days: Number(expiresInDays),
         custom_note: customNote.trim() || undefined,
@@ -327,29 +515,21 @@ export function SendPaymentLinkModal({
       }
       if (feeScope.course_id) body.course_id = feeScope.course_id
       if (feeScope.route_group) body.route_group = feeScope.route_group
-      if (installmentStrategy === 'selected' && pickedInstallments.length > 0) {
-        body.installment_ids = pickedInstallments
-      }
-      if (installmentStrategy === 'specific_month') {
-        body.due_month = dueMonth
-      }
-      if (mode === 'single') body.student_id = studentId
-      if (mode === 'multiple') body.student_ids = selected
+      if (feeChoice === 'specific_month') body.due_month = dueMonth
+      if (apiMode === 'single') body.student_id = selected[0]
+      if (apiMode === 'multiple') body.student_ids = selected
 
       const res = await send.mutateAsync(body)
       const payload = res.data as {
         count?: number
         warnings?: string[]
         async?: boolean
-        batch_id?: string
         total_students?: number
       }
       if (payload?.async) {
         const total = payload.total_students ?? payload.count
-        const countLabel =
-          typeof total === 'number' ? total.toLocaleString('en-IN') : outstandingCount?.toLocaleString('en-IN') ?? '—'
         toast.success(res.message || 'Payment links queued', {
-          description: `Processing ${countLabel} student${total === 1 ? '' : 's'} in the background. Links will appear shortly.`,
+          description: `Processing ${typeof total === 'number' ? total.toLocaleString('en-IN') : '—'} students in the background.`,
           duration: 8000,
         })
       } else {
@@ -366,21 +546,25 @@ export function SendPaymentLinkModal({
     }
   }
 
-  const installments = availableInstallments
-  const showFeePicker = installmentStrategy === 'selected'
+  const activeFilterCount =
+    (scope ? 1 : 0) + (balanceFilter === 'with_balance' ? 1 : 0) + (search.trim() ? 1 : 0)
 
   const footer = (
     <>
+      <div className="mr-auto hidden items-center gap-2 sm:flex">
+        <NotifyPill label="Email" active={notifyEmail} onClick={() => setNotifyEmail((v) => !v)} />
+        <NotifyPill label="WhatsApp" active={notifyWhatsapp} onClick={() => setNotifyWhatsapp((v) => !v)} />
+      </div>
       <Button variant="outline" className="rounded-xl" onClick={onClose} disabled={send.isPending}>
         Cancel
       </Button>
       <Button
-        className="min-w-[220px] gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600"
+        className="min-w-[180px] gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600"
         onClick={submit}
         disabled={!canSubmit}
       >
         {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        <span className="whitespace-normal text-center leading-snug">{submitLabel}</span>
+        {submitLabel}
       </Button>
     </>
   )
@@ -390,448 +574,303 @@ export function SendPaymentLinkModal({
       open={open}
       onClose={onClose}
       title="Send payment link"
-      description="Choose students, confirm what fees to include, and send links by email or WhatsApp."
+      description="Search, filter, and review selections before sending."
       size="2xl"
       footer={footer}
     >
-      <div className="space-y-5">
-        {/* Settings panel */}
-        <div className="space-y-4 rounded-xl border border-border/60 bg-muted/15 p-4 md:p-5">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Fee scope
-              </Label>
-              <SelectField
-                value={scope}
-                onChange={(next) => {
-                  setScope(next)
-                  setStudentId('')
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,300px)] lg:items-start">
+        {/* Main column */}
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name or roll number"
+                className="h-10 rounded-xl border-border/60 bg-background pl-9"
+              />
+            </div>
+            <SelectField
+              value={scope}
+              onChange={(next) => {
+                setScope(next)
+                setSelected([])
+                setSendToAll(false)
+              }}
+              options={scopeOptions}
+              disabled={coursesLoading}
+              truncate={false}
+              aria-label="Fee collection"
+              className="h-10 min-w-[180px] rounded-xl sm:w-52"
+            />
+          </div>
+
+          {busScopeOptions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">Bus:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setScope('')
                   setSelected([])
-                  setPickedInstallments([])
+                  setSendToAll(false)
                 }}
-                options={scopeOptions}
-                disabled={coursesLoading}
-                truncate={false}
-                aria-label="Fee scope"
-              />
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Limit links by bus route (Bus 1, Bus 2, …), a specific collection, or keep all collections.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Who receives the link
-              </Label>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setMode(m.id)}
-                    className={cn(
-                      'rounded-xl border px-3 py-2.5 text-left transition-colors',
-                      mode === m.id
-                        ? 'border-violet-500 bg-violet-50 shadow-sm dark:bg-violet-950/30'
-                        : 'border-border/60 bg-background hover:border-violet-200 hover:bg-muted/30',
-                    )}
-                  >
-                    <p className={cn('text-sm font-semibold', mode === m.id ? 'text-violet-800 dark:text-violet-200' : 'text-foreground')}>
-                      {m.label}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{m.hint}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Fees to include
-              </Label>
-              <SelectField
-                value={installmentStrategy}
-                onChange={(v) => {
-                  setInstallmentStrategy(v as InstallmentStrategy)
-                  setPickedInstallments([])
-                }}
-                options={strategyOptions}
-                truncate={false}
-                aria-label="Fees to include"
-              />
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {allStrategyOptions(mode).find((s) => s.value === installmentStrategy)?.hint ??
-                  'How fees are calculated on each link.'}
-              </p>
-              {installmentStrategy === 'specific_month' && (
-                <div className="space-y-1.5 pt-1">
-                  <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Due in month
-                  </Label>
-                  <SelectField
-                    value={dueMonth}
-                    onChange={setDueMonth}
-                    options={DUE_MONTH_OPTIONS}
-                    truncate={false}
-                    aria-label="Due in month"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Link expires after
-              </Label>
-              <SelectField
-                value={expiresInDays}
-                onChange={setExpiresInDays}
-                options={EXPIRY_OPTIONS}
-                truncate={false}
-                aria-label="Link expiry"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Notify via
-              </Label>
-              <div className="flex flex-wrap gap-2 pt-0.5">
-                <NotifyPill label="Email" active={notifyEmail} onClick={() => setNotifyEmail((v) => !v)} />
-                <NotifyPill label="WhatsApp" active={notifyWhatsapp} onClick={() => setNotifyWhatsapp((v) => !v)} />
-              </div>
-            </div>
-          </div>
-
-          {showFeePicker && (
-            <div className="rounded-xl border border-violet-200/60 bg-violet-50/40 p-4 dark:border-violet-900/40 dark:bg-violet-950/20">
-              <p className="text-sm font-semibold text-foreground">Choose fees to include</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                {mode !== 'single'
-                  ? 'Available only when sending to one student.'
-                  : !studentId
-                    ? 'Select a student below — their unpaid fees will appear here.'
-                    : 'Select one or more installments. The amount updates as you pick.'}
-              </p>
-
-              {mode === 'single' && studentId && (
-                <div className="mt-3">
-                  {feeListLoading ? (
-                    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Loading unpaid fees…
-                    </div>
-                  ) : installments.length === 0 ? (
-                    <p className="py-2 text-sm text-muted-foreground">No unpaid fees for this student.</p>
-                  ) : (
-                    <ul className="max-h-40 space-y-1.5 overflow-y-auto">
-                      {installments.map((inst) => {
-                        const on = pickedInstallments.includes(inst.id)
-                        return (
-                          <li key={inst.id}>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPickedInstallments((prev) =>
-                                  prev.includes(inst.id) ? prev.filter((x) => x !== inst.id) : [...prev, inst.id],
-                                )
-                              }
-                              className={cn(
-                                'flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors',
-                                on
-                                  ? 'border-violet-500 bg-violet-100/80 dark:bg-violet-950/40'
-                                  : 'border-border/70 bg-background hover:border-violet-200',
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
-                                  on ? 'border-violet-600 bg-violet-600 text-white' : 'border-border',
-                                )}
-                              >
-                                {on && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                              </span>
-                              <span className="min-w-0 flex-1 leading-snug">
-                                {installmentPickerLabel(installments, inst)}
-                              </span>
-                              <span className="shrink-0 font-semibold tabular-nums text-rose-600">
-                                {formatInr(inst.balance_inr)}
-                              </span>
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ul>
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                  !scope
+                    ? 'border-violet-500 bg-violet-100 text-violet-800'
+                    : 'border-border/70 text-muted-foreground hover:border-violet-200',
+                )}
+              >
+                All
+              </button>
+              {busScopeOptions.map((bus) => (
+                <button
+                  key={bus.value}
+                  type="button"
+                  onClick={() => {
+                    setScope(bus.value)
+                    setSelected([])
+                    setSendToAll(false)
+                  }}
+                  className={cn(
+                    'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                    scope === bus.value
+                      ? 'border-violet-500 bg-violet-100 text-violet-800'
+                      : 'border-border/70 text-muted-foreground hover:border-violet-200',
                   )}
-                </div>
+                >
+                  {bus.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Fees</span>
+            {FEE_CHOICES.map((f) => (
+              <FeePill
+                key={f.value}
+                label={f.label}
+                active={feeChoice === f.value}
+                onClick={() => setFeeChoice(f.value)}
+              />
+            ))}
+            {feeChoice === 'specific_month' && (
+              <SelectField
+                value={dueMonth}
+                onChange={setDueMonth}
+                options={DUE_MONTH_OPTIONS}
+                truncate={false}
+                aria-label="Due month"
+                className="h-8 w-36 text-xs"
+              />
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <FeePill
+              label="With balance only"
+              active={balanceFilter === 'with_balance'}
+              onClick={() => setBalanceFilter((f) => (f === 'with_balance' ? 'all' : 'with_balance'))}
+            />
+            {activeFilterCount > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {enrolled.length} student{enrolled.length === 1 ? '' : 's'} match
+                {activeFilterCount > 1 ? ` · ${activeFilterCount} filters` : ''}
+              </span>
+            )}
+          </div>
+
+          {(scope || balanceFilter === 'with_balance' || search.trim()) && (
+            <div className="flex flex-wrap gap-1.5">
+              {search.trim() && (
+                <FilterChip label={`Search: ${search.trim()}`} onRemove={() => setSearch('')} />
               )}
+              {scope && (
+                <FilterChip
+                  label={scopeLabel}
+                  onRemove={() => {
+                    setScope('')
+                    setSelected([])
+                    setSendToAll(false)
+                  }}
+                />
+              )}
+              {balanceFilter === 'with_balance' && (
+                <FilterChip label="With balance" onRemove={() => setBalanceFilter('all')} />
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 border-b border-border/50 pb-2">
+            <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={selectAllShown}>
+              Select all shown ({enrolled.length})
+            </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setSendToAll(true)
+                setSelected([])
+              }}
+              className={cn(
+                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors',
+                sendToAll
+                  ? 'border-violet-500 bg-violet-50 text-violet-800'
+                  : 'border-border/70 text-muted-foreground hover:border-violet-200',
+              )}
+            >
+              {outstandingCountLoading
+                ? 'All with balance…'
+                : typeof outstandingCount === 'number'
+                  ? `All with balance (${outstandingCount})`
+                  : 'All with balance'}
+            </button>
+          </div>
+
+          {!sendToAll && (
+            <ul className="max-h-[min(300px,42vh)] overflow-y-auto rounded-xl border border-border/60">
+              {studentsLoading ? (
+                <li className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading students…
+                </li>
+              ) : enrolled.length === 0 ? (
+                <li className="px-4 py-12 text-center text-sm text-muted-foreground">
+                  No students match your filters.
+                  {(scope || balanceFilter === 'with_balance') && (
+                    <button
+                      type="button"
+                      className="mt-2 block w-full text-violet-700 hover:underline"
+                      onClick={() => {
+                        setScope('')
+                        setBalanceFilter('all')
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </li>
+              ) : (
+                enrolled.map((s) => {
+                  const id = toId(s)
+                  const active = selected.includes(id)
+                  const balance = studentBalance(s)
+                  const roll = s.roll_no ? String(s.roll_no) : ''
+
+                  return (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        onClick={() => toggleStudent(id)}
+                        className={cn(
+                          'flex w-full items-center gap-3 border-b border-border/30 px-4 py-3 text-left transition-colors last:border-0 hover:bg-muted/30',
+                          active && 'bg-violet-50/90 dark:bg-violet-950/20',
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'flex h-5 w-5 shrink-0 items-center justify-center rounded border',
+                            active ? 'border-violet-600 bg-violet-600 text-white' : 'border-border',
+                          )}
+                        >
+                          {active && <Check className="h-3 w-3" strokeWidth={3} />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold leading-snug">{studentName(s)}</span>
+                          {roll && <span className="text-xs text-muted-foreground">Roll {roll}</span>}
+                        </span>
+                        {balance > 0 && (
+                          <span className="shrink-0 text-sm font-semibold tabular-nums text-rose-600">
+                            {formatInr(balance)}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  )
+                })
+              )}
+            </ul>
+          )}
+
+          {sendToAll && (
+            <div className="rounded-xl border border-dashed border-violet-300/60 bg-muted/15 px-4 py-8 text-center text-sm text-muted-foreground">
+              Bulk mode — see summary on the right. Student list hidden.
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 sm:hidden">
+            <NotifyPill label="Email" active={notifyEmail} onClick={() => setNotifyEmail((v) => !v)} />
+            <NotifyPill label="WhatsApp" active={notifyWhatsapp} onClick={() => setNotifyWhatsapp((v) => !v)} />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMore((v) => !v)}
+            className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-sm text-muted-foreground hover:text-foreground"
+          >
+            More options
+            <ChevronDown className={cn('h-4 w-4 transition-transform', showMore && 'rotate-180')} />
+          </button>
+
+          {showMore && (
+            <div className="grid gap-3 rounded-xl border border-border/60 bg-muted/15 p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Link expires</Label>
+                <SelectField
+                  value={expiresInDays}
+                  onChange={setExpiresInDays}
+                  options={EXPIRY_OPTIONS}
+                  truncate={false}
+                  aria-label="Link expiry"
+                />
+              </div>
+              <label className="flex items-start gap-2 text-sm sm:col-span-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 rounded"
+                  checked={allowPartial}
+                  onChange={(e) => setAllowPartial(e.target.checked)}
+                />
+                <span>
+                  <span className="font-medium">Allow partial payment</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">Student can pay less than full amount.</span>
+                </span>
+              </label>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label className="text-xs text-muted-foreground">Note to student (optional)</Label>
+                <Input
+                  value={customNote}
+                  onChange={(e) => setCustomNote(e.target.value)}
+                  maxLength={500}
+                  placeholder="e.g. Please pay before the due date"
+                  className="h-10 rounded-xl text-sm"
+                />
+              </div>
             </div>
           )}
         </div>
 
-        {/* Recipients + preview */}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
-          <div className="min-h-[280px] overflow-hidden rounded-xl border border-border/60">
-            <div className="border-b border-border/50 bg-muted/20 px-4 py-3">
-              <p className="text-sm font-semibold text-foreground">
-                {mode === 'bulk' ? 'Bulk send summary' : 'Select students'}
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                {mode === 'bulk'
-                  ? `Each student with a balance in ${selectedScopeLabel} gets their own link.`
-                  : 'Search by name or roll number. Amounts shown are outstanding balances.'}
-              </p>
-            </div>
-
-            {mode === 'bulk' ? (
-              <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 p-8 text-center">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-100 text-violet-700 dark:bg-violet-950/40">
-                  <Sparkles className="h-7 w-7" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-lg font-semibold text-foreground">{bulkCountHeadline}</p>
-                  {typeof fullyPaidCount === 'number' && fullyPaidCount > 0 && !outstandingCountLoading ? (
-                    <p className="text-sm text-muted-foreground">
-                      {fullyPaidCount.toLocaleString('en-IN')} enrolled student{fullyPaidCount === 1 ? '' : 's'}{' '}
-                      {fullyPaidCount === 1 ? 'has' : 'have'} no outstanding fees and will be skipped.
-                    </p>
-                  ) : null}
-                  <p className="text-sm text-muted-foreground">
-                    Scope: <span className="font-medium text-foreground">{selectedScopeLabel}</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Fees:{' '}
-                    <span className="font-medium text-foreground">
-                      {strategyLabel(installmentStrategy, dueMonth)}
-                    </span>
-                  </p>
-                </div>
-                <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
-                  Only students with unpaid fees on their enrolled collections receive a link. This may be fewer than
-                  total enrolled students on the Students page.
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-2 border-b border-border/50 p-3">
-                  <div className="relative min-w-[200px] flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search by name or roll number"
-                      className="h-10 rounded-xl border-border/60 bg-background pl-9"
-                    />
-                  </div>
-                  {mode === 'multiple' && (
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="rounded-lg"
-                        onClick={() => setSelected(enrolled.map(toId))}
-                      >
-                        Select all
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="rounded-lg"
-                        onClick={() => setSelected([])}
-                      >
-                        Clear
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                <ul className="max-h-[240px] overflow-y-auto">
-                  {studentsLoading ? (
-                    <li className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Loading students…
-                    </li>
-                  ) : enrolled.length === 0 ? (
-                    <li className="px-4 py-16 text-center text-sm leading-relaxed text-muted-foreground">
-                      No students with an outstanding balance match this collection.
-                    </li>
-                  ) : (
-                    enrolled.map((s) => {
-                      const id = toId(s)
-                      const active = mode === 'single' ? studentId === id : selected.includes(id)
-                      const balance = studentBalance(s)
-                      const roll = s.roll_no ? String(s.roll_no) : ''
-
-                      return (
-                        <li key={id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (mode === 'single') {
-                                setStudentId(id)
-                                setPickedInstallments([])
-                              } else {
-                                setSelected((prev) =>
-                                  prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-                                )
-                              }
-                            }}
-                            className={cn(
-                              'flex w-full items-start gap-3 border-b border-border/30 px-4 py-3 text-left transition-colors hover:bg-muted/30',
-                              active && 'bg-violet-50/90 dark:bg-violet-950/20',
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
-                                active ? 'border-violet-600 bg-violet-600 text-white' : 'border-border',
-                              )}
-                            >
-                              {active && <Check className="h-3 w-3" strokeWidth={3} />}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-semibold leading-snug text-foreground">
-                                {studentName(s)}
-                              </span>
-                              {roll && (
-                                <span className="mt-0.5 block text-xs text-muted-foreground">Roll no. {roll}</span>
-                              )}
-                            </span>
-                            {balance > 0 && (
-                              <span className="shrink-0 pt-0.5 text-sm font-semibold tabular-nums text-rose-600">
-                                {formatInr(balance)}
-                              </span>
-                            )}
-                          </button>
-                        </li>
-                      )
-                    })
-                  )}
-                </ul>
-              </>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3">
-            <div className="flex-1 rounded-xl border border-violet-200/70 bg-gradient-to-b from-violet-50/90 to-card p-4 md:p-5">
-              {mode === 'single' && studentId ? (
-                installmentStrategy === 'selected' && pickedInstallments.length === 0 ? (
-                  <div className="flex min-h-[160px] flex-col justify-center gap-2 text-sm">
-                    <p className="font-semibold text-violet-900">Pick fees above</p>
-                    <p className="leading-relaxed text-violet-800/80">
-                      Select one or more installments in the list above to preview the link amount.
-                    </p>
-                  </div>
-                ) : previewLoading ? (
-                  <div className="flex min-h-[160px] items-center justify-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin text-violet-600" />
-                    Calculating fee amount…
-                  </div>
-                ) : preview?.ok && preview.preview ? (
-                  <>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-violet-700/80">Amount due</p>
-                    <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-violet-950">
-                      {formatInr(
-                        preview.preview.fee_amount_inr ??
-                          preview.preview.institute_base_inr ??
-                          preview.preview.gross_inr ??
-                          0,
-                      )}
-                    </p>
-                    <p className="mt-2 text-sm font-medium leading-snug text-violet-900">
-                      {preview.preview.period_label}
-                    </p>
-                    {preview.preview.line_items?.length > 0 && (
-                      <ul className="mt-4 space-y-2 border-t border-violet-200/50 pt-3 text-sm text-violet-900">
-                        {preview.preview.line_items.map((li, i) => (
-                          <li key={i} className="flex items-start justify-between gap-3">
-                            <span className="min-w-0 leading-snug">{li.description}</span>
-                            <span className="shrink-0 font-semibold tabular-nums">{formatInr(li.amount)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                ) : (
-                  <div className="flex min-h-[160px] items-start gap-2 text-sm leading-relaxed text-amber-800">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{preview?.error ?? 'Choose different fees or another student.'}</span>
-                  </div>
-                )
-              ) : (
-                <div className="flex min-h-[160px] flex-col justify-center gap-2 text-sm">
-                  <div className="flex items-center gap-2 text-foreground">
-                    <Users className="h-4 w-4 text-violet-600" />
-                    <p className="font-semibold">
-                      {mode === 'bulk'
-                        ? bulkCountHeadline
-                        : recipientCount && recipientCount > 0
-                          ? `${recipientCount} recipient${recipientCount === 1 ? '' : 's'} selected`
-                          : 'No recipients yet'}
-                    </p>
-                  </div>
-                  <p className="leading-relaxed text-muted-foreground">
-                    {mode === 'bulk'
-                      ? 'Each student receives a link for their own outstanding fees.'
-                      : mode === 'multiple'
-                        ? 'Select one or more students from the list to send individual links.'
-                        : 'Select a student on the left to preview the exact amount before sending.'}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowMore((v) => !v)}
-              className="flex items-center justify-between rounded-lg px-1 py-1 text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              More options
-              <ChevronDown className={cn('h-4 w-4 transition-transform', showMore && 'rotate-180')} />
-            </button>
-
-            {showMore && (
-              <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
-                <label className="flex items-start gap-2.5 text-sm leading-snug">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 rounded"
-                    checked={allowPartial}
-                    onChange={(e) => setAllowPartial(e.target.checked)}
-                  />
-                  <span>
-                    <span className="font-medium text-foreground">Allow partial payment</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      Students can pay less than the full amount on the link.
-                    </span>
-                  </span>
-                </label>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Note to student (optional)</Label>
-                  <Input
-                    value={customNote}
-                    onChange={(e) => setCustomNote(e.target.value)}
-                    maxLength={500}
-                    placeholder="e.g. Please pay before the due date"
-                    className="h-10 rounded-xl text-sm"
-                  />
-                </div>
-              </div>
-            )}
-
-            {selectedStudent && mode === 'single' && (
-              <p className="text-center text-xs leading-relaxed text-muted-foreground">
-                Sending to <span className="font-semibold text-foreground">{studentName(selectedStudent)}</span>
-                {selectedStudent.roll_no ? ` · Roll ${String(selectedStudent.roll_no)}` : ''}
-              </p>
-            )}
-          </div>
-        </div>
+        {/* Side summary */}
+        <SelectionSidebar
+          sendToAll={sendToAll}
+          outstandingCount={outstandingCount}
+          outstandingCountLoading={outstandingCountLoading}
+          scopeLabel={scopeLabel}
+          feeSummary={feeSummary}
+          selectedIds={selected}
+          studentById={studentById}
+          singlePreview={singlePreview}
+          previewLoading={previewLoading}
+          previewError={preview?.ok === false ? preview.error : undefined}
+          onRemoveStudent={removeStudent}
+          onClearAll={() => {
+            setSelected([])
+            setSendToAll(false)
+          }}
+          onExitBulk={() => setSendToAll(false)}
+        />
       </div>
     </Modal>
   )
