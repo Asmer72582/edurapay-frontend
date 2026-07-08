@@ -39,7 +39,10 @@ export function TransactionDetailPanel({
   const student = (tx.student ?? null) as Record<string, unknown> | null
   const split = (tx.split ?? {}) as Record<string, unknown>
   const link = (tx.payment_link ?? null) as Record<string, unknown> | null
-  const breakdown = (link?.fee_category_breakdown ?? []) as { name: string; amount: number }[]
+  const breakdown = (((link?.fee_category_breakdown ?? []) as Array<Record<string, unknown>>)).map((row) => ({
+    name: String(row.name ?? 'Fee'),
+    amount: Number(row.amount ?? row.amount_inr ?? 0),
+  })).filter((row) => row.name && row.amount > 0)
   const feePeriods = (tx.fee_periods ?? link?.fee_periods ?? []) as string[]
   const feePeriodDisplay = formatFeePeriodDisplay(
     String(tx.fee_period_display ?? link?.fee_period_display ?? ''),

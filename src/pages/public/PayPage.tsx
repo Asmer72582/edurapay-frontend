@@ -41,7 +41,7 @@ function PaidWatermark() {
   )
 }
 
-type FeeRow = { name: string; amount: number }
+type FeeRow = { name: string; amount?: number; amount_inr?: number }
 
 type PayMeta = {
   amount_inr: number
@@ -58,6 +58,8 @@ type PayMeta = {
   period_label?: string
   due_display?: string
   gateway_ready?: boolean
+  collection_name?: string
+  charge_type?: string
 }
 
 export function PayPage() {
@@ -187,12 +189,18 @@ export function PayPage() {
   const returned = search.get('status') === 'return'
   const paid = meta.status === 'paid' || meta.already_paid
   const batches = (meta.batch_names ?? []).filter(Boolean)
-  const breakdown = (meta.fee_category_breakdown ?? []).filter((row) => row.name && row.amount > 0)
+  const breakdown = (meta.fee_category_breakdown ?? [])
+    .map((row) => ({
+      name: row.name,
+      amount: Number(row.amount ?? row.amount_inr ?? 0),
+    }))
+    .filter((row) => row.name && row.amount > 0)
   const convenienceFee = Math.max(0, Number(meta.convenience_fee_inr ?? 0))
   const showBreakdown = breakdown.length > 0 || convenienceFee > 0.01
   const payableInr = meta.student_payable_inr ?? meta.amount_inr
   const upiLimitInr = 50_000
   const exceedsUpiLimit = payableInr > upiLimitInr
+  const isCustomFee = meta.charge_type === 'custom_fee'
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-4 py-12">
@@ -238,7 +246,13 @@ export function PayPage() {
               <span className="text-muted-foreground">Student</span>
               <span className="text-right font-semibold">{meta.student_name}</span>
             </div>
-            {batches.length > 0 && (
+            {meta.collection_name && (
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Collection</span>
+                <span className="text-right font-medium">{meta.collection_name}</span>
+              </div>
+            )}
+            {!isCustomFee && !meta.collection_name && batches.length > 0 && (
               <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Collection</span>
                 <span className="text-right font-medium">{batches.join(', ')}</span>

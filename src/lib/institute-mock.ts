@@ -1,9 +1,10 @@
-export function formatInr(amount: number, compact = false) {
+export function formatInr(amount: number | null | undefined, compact = false) {
+  const value = Number.isFinite(Number(amount)) ? Number(amount) : 0
   if (compact) {
-    if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(2)} Cr`
-    if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)} L`
+    if (value >= 10000000) return `₹${(value / 10000000).toFixed(2)} Cr`
+    if (value >= 100000) return `₹${(value / 100000).toFixed(1)} L`
   }
-  return `₹${amount.toLocaleString('en-IN')}`
+  return `₹${value.toLocaleString('en-IN')}`
 }
 
 export const paymentMethods = ['UPI', 'Card', 'Netbanking', 'Wallet', 'EMI'] as const

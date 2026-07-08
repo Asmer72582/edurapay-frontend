@@ -42,7 +42,12 @@ export function PaymentLinkDetailPanel({
   const snap = (link.student_snapshot ?? {}) as Record<string, unknown>
   const split = (link.split ?? {}) as Record<string, unknown>
   const ctx = (link.payment_context ?? {}) as Record<string, unknown>
-  const breakdown = (ctx.fee_category_breakdown ?? []) as { name: string; amount: number }[]
+  const breakdown = ((ctx.fee_category_breakdown ?? []) as Array<Record<string, unknown>>)
+    .map((row) => ({
+      name: String(row.name ?? 'Fee'),
+      amount: Number(row.amount ?? row.amount_inr ?? 0),
+    }))
+    .filter((row) => row.name && row.amount > 0)
   const batchNames = (snap.batch_names ?? []) as string[]
   const installmentLabels = (ctx.installment_labels ?? []) as string[]
   const token = String(link.public_token ?? '')
@@ -56,7 +61,11 @@ export function PaymentLinkDetailPanel({
   const razorpayMdr = Number(split.razorpay_mdr_inr ?? 0)
   const edurapayNet = Number(split.edurapay_net_inr ?? 0)
   const studentPayable = Number(ctx.student_payable_inr ?? link.amount_inr ?? feeAmount)
-  const collectionName = String(ctx.collection_name ?? '').trim()
+  const chargeType = String(ctx.charge_type ?? '')
+  const customFeeLabel = String(((ctx.custom_fee ?? {}) as Record<string, unknown>).label ?? '').trim()
+  const collectionName = chargeType === 'custom_fee' && customFeeLabel
+    ? customFeeLabel
+    : String(ctx.collection_name ?? '').trim()
   const feePeriod = feePeriodFromPaymentRow(link)
   const settlementMode = String(ctx.settlement_mode ?? '')
   const gatewayNote = String(ctx.gateway_note ?? '')
@@ -127,7 +136,7 @@ export function PaymentLinkDetailPanel({
               Collection: <span className="font-medium text-foreground">{collectionName}</span>
             </p>
           ) : null}
-          {batchNames.length > 0 && (
+          {chargeType !== 'custom_fee' && batchNames.length > 0 && (
             <p className="text-xs text-muted-foreground">Enrolled: {batchNames.join(', ')}</p>
           )}
           {installmentLabels.length > 0 && (
@@ -197,7 +206,7 @@ export function PaymentLinkDetailPanel({
                 )}
                 <div className="mt-2 flex justify-between gap-2 border-t border-border/50 pt-2">
                   <span className="font-medium">Student pays</span>
-                  <span className="font-bold tabular-nums">{formatInr(studentPayable || amount)}</span>
+                  <span className="font-bold tabular-nums">{formatInr(studentPayable || feeAmount)}</span>
                 </div>
               </div>
               {Boolean(split.route_applied) && (
@@ -208,7 +217,7 @@ export function PaymentLinkDetailPanel({
             <div className="rounded-xl border border-border/50 bg-muted/20 p-3 text-sm">
               <div className="flex justify-between gap-2 py-1">
                 <span className="text-muted-foreground">Your settlement</span>
-                <span className="font-bold tabular-nums text-violet-900">{formatInr(instituteBase || amount)}</span>
+                <span className="font-bold tabular-nums text-violet-900">{formatInr(instituteBase || feeAmount)}</span>
               </div>
               <p className="pt-1 text-[11px] text-muted-foreground">
                 Gateway fees are handled separately by EduraPay. You receive the full fee amount.
