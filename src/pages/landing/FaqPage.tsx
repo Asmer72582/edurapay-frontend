@@ -16,7 +16,11 @@ export function FaqPage() {
       <div className="divide-y divide-zinc-200 border-y border-zinc-200">
         {questions.map(([question, answer]) => (
           <details key={question} className="group py-4">
-            <summary className="cursor-pointer list-none font-medium text-zinc-950">{question}</summary>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-zinc-950 marker:content-none">
+              {question}
+              <span className="text-xl leading-none text-zinc-400 group-open:hidden">+</span>
+              <span className="hidden text-xl leading-none text-zinc-400 group-open:inline">–</span>
+            </summary>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">{answer}</p>
           </details>
         ))}
