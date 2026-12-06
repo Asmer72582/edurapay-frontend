@@ -120,7 +120,7 @@ export function DemoRequestForm({ variant = 'demo', className, compact = false }
       <Button
         onClick={submit}
         disabled={submitting}
-        className={compact ? 'mt-4 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 sm:w-auto' : 'mt-6 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 sm:w-auto'}
+        className={compact ? 'mt-4 w-full rounded-full bg-zinc-950 sm:w-auto hover:bg-zinc-800' : 'mt-6 w-full rounded-full bg-zinc-950 sm:w-auto hover:bg-zinc-800'}
         size="lg"
       >
         {submitting ? 'Sending…' : variant === 'demo' ? 'Request demo' : 'Send message'}

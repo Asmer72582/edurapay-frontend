@@ -2,13 +2,10 @@ import { Link, NavLink } from 'react-router-dom'
 import { useState } from 'react'
 import { Menu, X } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/BrandLogo'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const navItems = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/solutions', label: 'Solutions' },
-  { to: '/features', label: 'Features' },
+  { to: '/features', label: 'Product' },
   { to: '/security', label: 'Security' },
   { to: '/about', label: 'About' },
   { to: '/contact', label: 'Contact' },
@@ -18,76 +15,51 @@ export function LandingNav() {
   const [open, setOpen] = useState(false)
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 shadow-sm shadow-slate-200/40 backdrop-blur-xl">
-      <div className="mx-auto grid max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-3 lg:gap-6 lg:px-8">
-        <Link to="/" className="group justify-self-start transition-opacity hover:opacity-90">
-          <BrandLogo variant="full" size="sm" className="max-w-[min(100%,200px)] sm:max-w-[220px]" />
+    <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white">
+      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-5">
+        <Link to="/" className="shrink-0" aria-label="EduRaPay home">
+          <BrandLogo variant="full" size="sm" className="max-w-[160px]" />
         </Link>
-
-        <nav className="hidden items-center justify-center gap-0.5 justify-self-center lg:flex">
+        <nav className="hidden items-center gap-6 md:flex">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.end}
               className={({ isActive }) =>
-                cn(
-                  'rounded-lg px-3 py-2 text-sm transition-colors',
-                  isActive
-                    ? 'bg-violet-100 font-medium text-violet-700'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                )
+                cn('text-sm', isActive ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-950')
               }
             >
               {item.label}
             </NavLink>
           ))}
         </nav>
-
-        <div className="flex items-center justify-end gap-2 justify-self-end">
-          <Link to="/contact" className="hidden sm:block">
-            <Button
-              size="sm"
-              className="rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-500/20"
-            >
-              Request demo
-            </Button>
+        <div className="hidden items-center gap-4 md:flex">
+          <Link to="/login" className="text-sm text-zinc-600 hover:text-zinc-950">
+            Sign in
           </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            onClick={() => setOpen(!open)}
-            aria-label="Menu"
-          >
-            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
+          <Link to="/contact" className="rounded-full bg-zinc-950 px-4 py-2 text-sm text-white hover:bg-zinc-800">
+            Request a demo
+          </Link>
         </div>
+        <button type="button" className="md:hidden" aria-label="Menu" onClick={() => setOpen((value) => !value)}>
+          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
       </div>
-
-      {open && (
-        <nav className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
+      {open ? (
+        <nav className="border-t border-zinc-200 px-5 py-3 md:hidden">
           {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) =>
-                cn(
-                  'block rounded-lg px-3 py-2.5 text-sm',
-                  isActive ? 'bg-violet-100 font-medium text-violet-700' : 'text-slate-600',
-                )
-              }
-            >
+            <NavLink key={item.to} to={item.to} onClick={() => setOpen(false)} className="block py-2.5 text-sm text-zinc-700">
               {item.label}
             </NavLink>
           ))}
-          <Link to="/contact" onClick={() => setOpen(false)} className="mt-3 block">
-            <Button className="w-full rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600">Request demo</Button>
+          <Link to="/login" onClick={() => setOpen(false)} className="block py-2.5 text-sm text-zinc-700">
+            Sign in
+          </Link>
+          <Link to="/contact" onClick={() => setOpen(false)} className="mt-2 block rounded-full bg-zinc-950 px-4 py-2 text-center text-sm text-white">
+            Request a demo
           </Link>
         </nav>
-      )}
+      ) : null}
     </header>
   )
 }

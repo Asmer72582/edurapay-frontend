@@ -1,60 +1,34 @@
-import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { SiteCta, SitePage } from '@/components/landing/SitePage'
 import { Link } from 'react-router-dom'
-import { PageHero } from '@/components/landing/LandingSections'
-import { faqItems } from '@/components/landing/landing-content'
-import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
-function FaqItem({ q, a }: { q: string; a: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <Card
-      className={cn(
-        'cursor-pointer border-border/60 transition-all',
-        open && 'border-violet-500/30 shadow-md',
-      )}
-      onClick={() => setOpen(!open)}
-    >
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between gap-4">
-          <h3 className="font-semibold">{q}</h3>
-          <ChevronDown
-            className={cn('h-5 w-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
-          />
-        </div>
-        {open && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{a}</p>}
-      </CardContent>
-    </Card>
-  )
-}
+const questions = [
+  ['Who is EduRaPay for?', 'Schools and colleges that collect fees from students and parents in India.'],
+  ['Who decides the fee?', 'The institute. EduRaPay does not invent a tuition amount. The service fee on the pay page is shown separately.'],
+  ['How does a parent pay?', 'They open a payment link, check the student and the amount, and pay by UPI, card, or netbanking.'],
+  ['Can different categories pay different amounts?', 'Yes. A collection can have a column for each category, or one amount for everyone.'],
+  ['Who operates the service?', 'Rasvik Software Solutions Private Limited. Payment processing is provided through that company.'],
+  ['How do I ask for my data to be deleted?', 'Use the data deletion page. It explains what to send and where.'],
+]
 
 export function FaqPage() {
   return (
-    <div className="space-y-0 pb-20">
-      <div className="landing-section pt-10">
-        <PageHero
-          eyebrow="FAQ"
-          title="Frequently asked questions"
-          description="Everything you need to know about getting started with EduraPay."
-        />
+    <SitePage kicker="FAQ" title="Short answers." lede="If you need a walkthrough, ask for a demo. If you need a policy, it is linked below.">
+      <div className="divide-y divide-zinc-200 border-y border-zinc-200">
+        {questions.map(([question, answer]) => (
+          <details key={question} className="group py-4">
+            <summary className="cursor-pointer list-none font-medium text-zinc-950">{question}</summary>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">{answer}</p>
+          </details>
+        ))}
       </div>
-
-      <section className="landing-section max-w-3xl py-12">
-        <div className="space-y-3">
-          {faqItems.map((faq) => (
-            <FaqItem key={faq.q} {...faq} />
-          ))}
-        </div>
-        <div className="mt-12 rounded-2xl border border-violet-500/20 bg-violet-500/5 p-8 text-center">
-          <h3 className="font-semibold">Still have questions?</h3>
-          <p className="mt-2 text-sm text-muted-foreground">Our team is happy to walk through your institute setup.</p>
-          <Link to="/contact" className="mt-4 inline-block">
-            <Button className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600">Contact us</Button>
-          </Link>
-        </div>
-      </section>
-    </div>
+      <p className="mt-6 text-sm text-zinc-500">
+        <Link to="/privacy" className="underline underline-offset-4">Privacy</Link>
+        {' · '}
+        <Link to="/data-deletion" className="underline underline-offset-4">Data deletion</Link>
+        {' · '}
+        <Link to="/pricing" className="underline underline-offset-4">Pricing information</Link>
+      </p>
+      <SiteCta />
+    </SitePage>
   )
 }
