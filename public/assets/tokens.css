@@ -1,0 +1,28 @@
+/* The only place for colours, type sizes, corners and shadows of the whole website. */
+/* Funnel has no rupee sign, so that one character comes from "EduRa Rupee". */
+@font-face{font-family:"Funnel Display";font-weight:300 800;font-display:swap;src:url(fonts/funnel-display.woff2) format("woff2")}
+@font-face{font-family:"Funnel Sans";font-weight:300 800;font-display:swap;src:url(fonts/funnel-sans.woff2) format("woff2")}
+@font-face{font-family:"Funnel Sans Ext";font-weight:300 800;font-display:swap;src:url(fonts/funnel-sans-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F}
+@font-face{font-family:"EduRa Rupee";font-weight:300 900;font-display:swap;src:url(fonts/edura-rupee.woff2) format("woff2");unicode-range:U+20B9}
+/* The same colours, fonts and highlighter are in the ERP: eduraerp/src/lib/design.ts */
+:root{
+  --display:"Funnel Display","Funnel Sans Ext","EduRa Rupee","Segoe UI",Arial,sans-serif;
+  --font:"Funnel Sans","Funnel Sans Ext","EduRa Rupee","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --ink:#0d1338;--muted:#546079;--line:#dfe5f0;--paper:#fff;--white:#fff;
+  --sun:#ffd02e;--sun-ink:#1a1400;--good:#16a36a;--good-soft:#e2f6ec;--good-ink:#04724f;--late:#e9962b;--late-soft:#fff1da;--late-ink:#8a4a05;--bad:#d94b4b;
+  --morning:#ffe7cf;--class:#e3efff;--noon:#cfe4ff;--lunch:#dceaff;--evening:#ffd9b5;--hill:#b9d3f2;--hill-near:#8fb4e3;--stone:#f7efe4;--stone-shade:#e3d5c2;--roof:#b4573c;--leaf:#3f8f6b;--leaf-dark:#2f7356;
+  --chat:#e7ddd3;--chat-own:#d9fdd3;--metal:#c9d2e0;--metal-dark:#8f9bb0;--bezel:#0c1220;
+  --t-tiny:13px;--t-small:14px;--t-body:17px;--t-lead:clamp(18px,1.5vw,21px);--t-h3:clamp(20px,1.7vw,24px);--t-h2:clamp(32px,4.4vw,58px);--t-h1:clamp(42px,6.3vw,90px);--t-page:clamp(38px,5.6vw,76px);
+  --r:20px;--r-s:12px;--r-l:32px;
+  --lift:0 30px 70px -30px rgb(10 25 60/.45);--soft:0 8px 30px -12px rgb(10 25 60/.18);
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --pay:#6a1be0;--pay-deep:#4510a0;--pay-light:#b892ff;--pay-pale:#f3ecff;--erp:#243bd4;--erp-deep:#162a9c;--erp-light:#8fa6ff;--erp-pale:#ebeeff;
+}
+/* EduRaERP */
+:root{--brand:#243bd4;--deep:#0d1338;--bright:#243bd4;--light:#8fa6ff;--pale:#ebeeff;--on-deep:#c9d0f7}
+/* A page or a part about EduRaERP inside another one */
+[data-site=erp]{--brand:#243bd4;--deep:#0d1338;--bright:#243bd4;--light:#8fa6ff;--pale:#ebeeff;--on-deep:#c9d0f7;--ink:#0d1338;--muted:#546079;--line:#dfe5f0}
+/* The home page: ink buttons, so neither product owns it */
+[data-site=home]{--brand:#0d1338}
+/* EduRaPay */
+[data-site=pay]{--brand:#6a1be0;--deep:#1a0838;--bright:#6a1be0;--light:#b892ff;--pale:#f3ecff;--on-deep:#dccbff;--ink:#1a0838;--muted:#5f5677;--line:#e7dff5}
