@@ -57,16 +57,16 @@ export function LegalDocumentLayout({
       {/* Compact header */}
       <header className="border-b border-slate-200/80 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 lg:px-8">
-          <Link to="/" className="shrink-0 transition-opacity hover:opacity-90">
+          <a href="/" className="shrink-0 transition-opacity hover:opacity-90">
             <BrandLogo variant="full" size="xs" />
-          </Link>
-          <Link
-            to="/"
+          </a>
+          <a
+            href="/"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-violet-700"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to home
-          </Link>
+          </a>
         </div>
       </header>
 

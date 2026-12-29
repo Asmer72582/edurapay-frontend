@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { LegalDocumentLayout, legalBlocks } from './LegalDocumentLayout'
 import { LegalEntityLink } from '@/components/landing/LegalEntityLink'
 import { LEGAL_ENTITY } from '@/lib/brand'
@@ -47,7 +46,7 @@ const sections = [
           onboarding and before go-live.
         </P>
         <Button asChild className="mt-2 rounded-xl bg-violet-600 hover:bg-violet-700">
-          <Link to="/contact">Request a demo &amp; quote</Link>
+          <a href="/#demo">Request a demo &amp; quote</a>
         </Button>
       </>
     ),

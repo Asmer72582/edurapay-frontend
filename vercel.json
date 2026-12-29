@@ -1,11 +1,18 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "redirects": [
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "edurapay.in" }],
-      "destination": "https://www.edurapay.in/:path*",
-      "permanent": true
-    }
+    { "source": "/:path*", "has": [{ "type": "host", "value": "edurapay.in" }], "destination": "https://www.edurapay.in/:path*", "permanent": true },
+    { "source": "/features", "destination": "/pay#features", "permanent": false },
+    { "source": "/security", "destination": "/pay#safe", "permanent": false },
+    { "source": "/solutions", "destination": "/#choose", "permanent": false },
+    { "source": "/faq", "destination": "/#questions", "permanent": false },
+    { "source": "/contact", "destination": "/#demo", "permanent": false },
+    { "source": "/about", "destination": "/", "permanent": false }
   ],
-  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/shell.html" }],
+  "headers": [
+    { "source": "/assets/(fonts|brand)/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000" }] },
+    { "source": "/(assets/img|film)/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }] }
+  ]
 }

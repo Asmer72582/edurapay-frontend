@@ -1,18 +1,18 @@
-import { Link, NavLink } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { LegalEntityLink } from '@/components/landing/LegalEntityLink'
 import { BRAND, LEGAL_ENTITY, LEGAL_POLICY_NAV } from '@/lib/brand'
 
+// These pages are in website/, outside this app
 const product = [
-  { to: '/features', label: 'Product' },
-  { to: '/solutions', label: 'Solutions' },
-  { to: '/security', label: 'Security' },
-  { to: '/faq', label: 'FAQ' },
+  { to: '/pay', label: 'EduRaPay' },
+  { to: '/erp', label: 'EduRaERP' },
+  { to: '/pay#safe', label: 'Security' },
+  { to: '/#questions', label: 'Questions' },
 ]
 
 const company = [
-  { to: '/about', label: 'About' },
-  { to: '/contact', label: 'Contact' },
+  { to: '/#demo', label: 'Contact' },
   { to: '/login', label: 'Sign in' },
   { to: '/blog', label: 'Blog' },
 ]
@@ -53,9 +53,9 @@ export function LandingFooter({ compact = false }: { compact?: boolean }) {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-300">Product</p>
           <nav className="mt-4 space-y-2.5">
             {product.map((item) => (
-              <Link key={item.to} to={item.to} className="block text-sm text-violet-100/80 hover:text-white">
+              <a key={item.to} href={item.to} className="block text-sm text-violet-100/80 hover:text-white">
                 {item.label}
-              </Link>
+              </a>
             ))}
           </nav>
         </div>
@@ -63,9 +63,9 @@ export function LandingFooter({ compact = false }: { compact?: boolean }) {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-300">Company</p>
           <nav className="mt-4 space-y-2.5">
             {company.map((item) => (
-              <Link key={item.to} to={item.to} className="block text-sm text-violet-100/80 hover:text-white">
+              <a key={item.to} href={item.to} className="block text-sm text-violet-100/80 hover:text-white">
                 {item.label}
-              </Link>
+              </a>
             ))}
           </nav>
         </div>

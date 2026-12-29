@@ -1,0 +1,6 @@
+{
+  "name": "edura-website",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node src/build.mjs", "posters": "node print/build.mjs && node src/build.mjs", "start": "node src/serve.mjs" }
+}

@@ -1,4 +1,4 @@
-import { NavLink, Link } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { getNavForRole } from '@/components/dashboard/navigation'
@@ -26,13 +26,13 @@ export function DashboardSidebar({
     >
       <div className="flex h-16 shrink-0 items-center border-b border-border/60 px-4 lg:px-5">
         <div className="flex w-full items-center justify-between gap-3">
-          <Link to="/" className="flex items-center">
+          <a href="/" className="flex items-center">
             <BrandLogo
               variant={collapsed ? 'icon' : 'full'}
               size={collapsed ? 'sm' : 'xs'}
               className={collapsed ? undefined : 'max-w-[180px]'}
             />
-          </Link>
+          </a>
           <Button
             type="button"
             variant="ghost"

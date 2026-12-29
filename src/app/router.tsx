@@ -1,16 +1,10 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { ToWebsite } from '@/components/ToWebsite'
 import { PublicLayout } from '@/components/layouts/PublicLayout'
 import { DashboardLayout } from '@/components/layouts/DashboardLayout'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { RoleGuard } from '@/components/auth/RoleGuard'
 import { InstituteAdminRoute } from '@/components/auth/InstituteAdminRoute'
-import { HomePage } from '@/pages/landing/HomePage'
-import { SolutionsPage } from '@/pages/landing/SolutionsPage'
-import { FeaturesPage } from '@/pages/landing/FeaturesPage'
-import { AboutPage } from '@/pages/landing/AboutPage'
-import { ContactPage } from '@/pages/landing/ContactPage'
-import { SecurityPage } from '@/pages/landing/SecurityPage'
-import { FaqPage } from '@/pages/landing/FaqPage'
 import { BlogListPage } from '@/pages/blog/BlogListPage'
 import { BlogDetailPage } from '@/pages/blog/BlogDetailPage'
 import { PricingPolicyPage } from '@/pages/legal/PricingPolicyPage'
@@ -51,14 +45,7 @@ export const router = createBrowserRouter([
   {
     element: <PublicLayout />,
     children: [
-      { path: '/', element: <HomePage /> },
-      { path: '/solutions', element: <SolutionsPage /> },
-      { path: '/features', element: <FeaturesPage /> },
       { path: '/pricing', element: <PricingPolicyPage /> },
-      { path: '/about', element: <AboutPage /> },
-      { path: '/contact', element: <ContactPage /> },
-      { path: '/security', element: <SecurityPage /> },
-      { path: '/faq', element: <FaqPage /> },
       { path: '/blog', element: <BlogListPage /> },
       { path: '/blog/:slug', element: <BlogDetailPage /> },
       { path: '/terms', element: <TermsPage /> },
@@ -179,5 +166,5 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  { path: '*', element: <Navigate to="/" replace /> },
+  { path: '*', element: <ToWebsite /> },
 ])
